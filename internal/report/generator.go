@@ -180,7 +180,7 @@ func filterEPSS(epssDataFile string) error {
 		if strings.HasPrefix(line, "#") {
 			// Write the comment line as a single CSV field
 			// Flush any pending CSV writes before writing raw text
-			 writer.Flush()
+			writer.Flush()
 
 			// Write the comment header line as a raw string first
 			if _, err := outputFile.WriteString(line + "\n"); err != nil {
@@ -555,9 +555,17 @@ func generateReportName(reportName string) string {
 		return reportName // File doesn't exist, return the original name
 	}
 
-	// Generate a new report name with a timestamp
+	// Generate a new report name with a timestamp, inserted before whatever
+	// extension (if any) reportName has. This used to hardcode ".html" via
+	// strings.Replace, which silently no-op'd -- returning the SAME name as
+	// a name that already exists -- for any --output that didn't literally
+	// contain the substring ".html", overwriting the prior report with no
+	// rename and no warning. filepath.Ext handles any extension (or none)
+	// and always produces a name that differs from the input.
 	timestamp := time.Now().Format("2006_01_02_15_04_05_06")
-	newReportName := strings.Replace(reportName, ".html", fmt.Sprintf("(%s).html", timestamp), 1)
+	ext := filepath.Ext(reportName)
+	base := strings.TrimSuffix(reportName, ext)
+	newReportName := fmt.Sprintf("%s(%s)%s", base, timestamp, ext)
 	logger.Logger.Infof("File %s already exists. Using %s instead.\n", reportName, newReportName)
 
 	return newReportName

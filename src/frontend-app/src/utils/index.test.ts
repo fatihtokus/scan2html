@@ -66,6 +66,117 @@ describe("getVulnerabilities — format dispatch", () => {
   });
 });
 
+describe("getVulnerabilities — Trivy Operator CRD label-fallback chain", () => {
+  // The real fixture (test/data/k8s/operator/vulnerability-reports.json)
+  // has every trivy-operator.* label present, so these fallback branches in
+  // vulnerabilitiesForOperatorReports never actually execute in the E2E
+  // suite or the happy-path test above. See testing-roadmap.md §3 (P1).
+  const TRIVY_OPERATOR_API_VERSION = "aquasecurity.github.io/v1alpha1";
+
+  function operatorReport(overrides: Record<string, unknown>) {
+    return {
+      apiVersion: TRIVY_OPERATOR_API_VERSION,
+      kind: "VulnerabilityReport",
+      metadata: {},
+      report: {
+        artifact: { repository: "myrepo/myimage" },
+        vulnerabilities: [{ vulnerabilityID: "CVE-2099-0001", resource: "libfoo", severity: "HIGH" }],
+      },
+      ...overrides,
+    };
+  }
+
+  it("falls back from the namespace label to metadata.namespace when the label is missing", () => {
+    const report = operatorReport({ metadata: { namespace: "kube-system", labels: {} } });
+    const [got] = getVulnerabilities([{ kind: "List", apiVersion: TRIVY_OPERATOR_API_VERSION, items: [report] }], [], []);
+    expect(got.Namespace).toBe("kube-system");
+  });
+
+  it("falls back to an empty namespace for a cluster-scoped report with neither the label nor metadata.namespace", () => {
+    // e.g. a ClusterVulnerabilityReport, which has no namespace at all.
+    const report = operatorReport({
+      kind: "ClusterVulnerabilityReport",
+      metadata: { name: "cluster-wide-thing", labels: {} },
+    });
+    const [got] = getVulnerabilities([{ kind: "List", apiVersion: TRIVY_OPERATOR_API_VERSION, items: [report] }], [], []);
+    expect(got.Namespace).toBe("");
+  });
+
+  it("falls back to an empty Kind when the kind label is missing (no further fallback exists)", () => {
+    const report = operatorReport({ metadata: { namespace: "default", labels: {} } });
+    const [got] = getVulnerabilities([{ kind: "List", apiVersion: TRIVY_OPERATOR_API_VERSION, items: [report] }], [], []);
+    expect(got.Kind).toBe("");
+  });
+
+  it("falls back from the name label to metadata.name, and omits the container suffix when there is no container label", () => {
+    const report = operatorReport({ metadata: { name: "my-deployment-abc123", labels: {} } });
+    const [got] = getVulnerabilities([{ kind: "List", apiVersion: TRIVY_OPERATOR_API_VERSION, items: [report] }], [], []);
+    expect(got.Name).toBe("my-deployment-abc123");
+  });
+
+  it("appends the container name in parentheses when the container label IS present", () => {
+    const report = operatorReport({
+      metadata: { labels: { "trivy-operator.resource.name": "my-deployment", "trivy-operator.container.name": "sidecar" } },
+    });
+    const [got] = getVulnerabilities([{ kind: "List", apiVersion: TRIVY_OPERATOR_API_VERSION, items: [report] }], [], []);
+    expect(got.Name).toBe("my-deployment (sidecar)");
+  });
+
+  it("builds Target from artifact.digest when there is no tag", () => {
+    const report = operatorReport({
+      report: {
+        artifact: { repository: "myrepo/myimage", digest: "sha256:abcdef" },
+        vulnerabilities: [{ vulnerabilityID: "CVE-2099-0001", resource: "libfoo", severity: "HIGH" }],
+      },
+    });
+    const [got] = getVulnerabilities([{ kind: "List", apiVersion: TRIVY_OPERATOR_API_VERSION, items: [report] }], [], []);
+    expect(got.Target).toBe("myrepo/myimage@sha256:abcdef");
+  });
+
+  it("parses a single bare CRD object (not wrapped in a kind: List envelope)", () => {
+    // isOperatorVulnerabilityReport(results) branch in
+    // getVulnerabilitiesFromAReport -- distinct from the `kind === "List"`
+    // branch every other operator test here goes through.
+    const report = operatorReport({ metadata: { namespace: "default", labels: {} } });
+    const got = getVulnerabilities([report], [], []);
+    expect(got).toHaveLength(1);
+    expect(got[0].Namespace).toBe("default");
+  });
+
+  it("falls back from links to primaryLink, and to undefined when neither is present", () => {
+    const withLinks = operatorReport({
+      report: {
+        artifact: { repository: "r" },
+        vulnerabilities: [{ vulnerabilityID: "CVE-1", resource: "a", links: ["https://a", "https://b"] }],
+      },
+    });
+    const withPrimaryLinkOnly = operatorReport({
+      report: {
+        artifact: { repository: "r" },
+        vulnerabilities: [{ vulnerabilityID: "CVE-2", resource: "a", primaryLink: "https://primary" }],
+      },
+    });
+    const withNeither = operatorReport({
+      report: {
+        artifact: { repository: "r" },
+        vulnerabilities: [{ vulnerabilityID: "CVE-3", resource: "a" }],
+      },
+    });
+
+    const got = getVulnerabilities(
+      [
+        { kind: "List", apiVersion: TRIVY_OPERATOR_API_VERSION, items: [withLinks, withPrimaryLinkOnly, withNeither] },
+      ],
+      [],
+      [],
+    );
+
+    expect(got.find((v) => v.ID === "CVE-1")?.References).toEqual(["https://a", "https://b"]);
+    expect(got.find((v) => v.ID === "CVE-2")?.References).toEqual(["https://primary"]);
+    expect(got.find((v) => v.ID === "CVE-3")?.References).toBeUndefined();
+  });
+});
+
 describe("getVulnerabilities — CVSS max-across-sources", () => {
   it("picks the maximum V2/V3 score across multiple CVSS sources, not just one", () => {
     const fixture = {

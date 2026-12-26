@@ -31,6 +31,11 @@
   Fixed by replacing the single hardcoded pattern with a small whitespace-tolerant scan (`skipJSONWhitespace`): find the `"VulnerabilityID"` key, then skip any whitespace before/after the colon and before the opening quote, rather than assuming exactly one space.
   Covered by `TestExtractCVEsFromJSON` in `internal/report/generator_test.go` (standard spacing, no-space-after-colon, whitespace-with-newline, duplicates, non-CVE IDs, missing key, empty file).
 
+- **`generateReportName` silently overwrote an existing report when `--output` had no `.html` extension** (`internal/report/generator.go`)
+  Found while implementing Phase 1 of `testing-roadmap.md`: collision avoidance was done via `strings.Replace(reportName, ".html", "(timestamp).html", 1)`. If the requested output name didn't literally contain the substring `.html` (no extension, or a different extension like `.htm`), the replace was a no-op — the function returned the exact same name as a file that already existed, so the next `os.WriteFile` silently overwrote the prior report with no rename and no warning.
+  Fixed by using `filepath.Ext`/`strings.TrimSuffix` to insert the timestamp before whatever extension (if any) the name has, instead of assuming `.html` specifically — this guarantees the returned name always differs from the input on a collision, regardless of extension.
+  Covered by `TestGenerateReportName` in `internal/report/generator_test.go` (no collision, `.html` collision, no-extension collision, `.htm` collision).
+
 ## Open
 
 _None currently._

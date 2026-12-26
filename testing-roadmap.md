@@ -2,7 +2,7 @@
 
 A prioritised map of what's tested, what isn't, and what's worth testing next — ranked by how likely a gap is to make the tool silently report the *wrong* thing about a scan, rather than by how it affects coverage percentage. This is a living document: updated whenever a roadmap item is completed or new critical logic is added, not just written once.
 
-At a glance: Phase 0 is complete (2 bugs found and fixed, 41 new frontend tests, 2 new E2E scenarios). 2 P0 risks remain **open by design** — real product-behaviour questions, not bugs, now pinned by regression tests rather than fixed silently. 3 P1 gaps and 3 P2 gaps remain.
+At a glance: Phase 0 **and** Phase 1 are complete (4 bugs found and fixed total, 49 frontend tests, 8 E2E scenarios, 6 new Go test functions). 2 P0 risks remain **open by design** — real product-behaviour questions, not bugs, now pinned by regression tests rather than fixed silently. 1 P1 gap and 4 P2 items remain.
 
 ## 1. Existing coverage
 
@@ -12,12 +12,12 @@ The Go backend is reasonably tested at the unit level. The frontend has none. Th
 |---|---|---|
 | `internal/common` | `flags_test.go` | 14-case table test of `RetrievePluginFlagsAndCommand` — flag parsing, deprecated usage, SPDX rewrite, download-all shortcut. |
 | `internal/common` | `common_test.go` | One path-construction function only. |
-| `internal/report` | `generator_test.go` | `replaceTextByFile` XSS-escaping; `replaceQuotedLiteral` across backtick/double/single quotes + not-found error; `replaceTextByText` trailing-newline edge cases. |
+| `internal/report` | `generator_test.go` | `replaceTextByFile` XSS-escaping; `replaceQuotedLiteral` across backtick/double/single quotes + not-found error; `replaceTextByText` trailing-newline edge cases; `extractCVEsFromJSON`, `CombineReports`, `filterEPSS`, `filterExploit`, `generateReportName` (all added across Phase 0/1). |
 | `internal/report` | `sanitize_test.go` | `escapeForInlineScript` — the #214 script-breakout fix. |
 | `internal/trivy` | `runner_test.go` | `GenerateJsonReport` against a mock `trivy` binary — exit codes, missing output. |
 | `internal/epss` | *none* | Download, decompress, backtick-wrap — all untested. |
 | `internal/exploit` | *none* | CISA KEV download — untested. |
-| `src/frontend-app` | `utils/index.test.ts`, `types/index.test.ts`, `components/shared/SeverityTag.test.ts` | Vitest, added this round. 41 tests covering format dispatch (all 6 input shapes), CVSS max-picking, EPSS/exploit enrichment, dedup collision behaviour, `SummaryByCriticalities` severity bucketing, `isRBACAssessment`, `isASeverity`/`isNegligible`. |
+| `src/frontend-app` | `utils/index.test.ts`, `types/index.test.ts`, `components/shared/SeverityTag.test.ts` | Vitest. 49 tests covering format dispatch (all 6 input shapes), CVSS max-picking, EPSS/exploit enrichment, dedup collision behaviour, `SummaryByCriticalities` severity bucketing, `isRBACAssessment`, `isASeverity`/`isNegligible`, and the Operator CRD label-fallback chain (added Phase 1). |
 | `test/e2e` | `run.mjs` | 8 scenarios (was 6), real browser, CI-gated on every PR and release. Added the EPSS/exploit-correlation and multi-file `--from` scenarios this round. |
 
 ## 2. Critical business logic
@@ -65,16 +65,17 @@ Ranked by what the code *decides*, not by file size. These are the functions tha
 
 ### P1 — could silently hide or mislabel real findings
 
-**Output-name collision without a `.html` extension overwrites silently**
-`generateReportName` (generator.go:524) avoids collisions with `strings.Replace(reportName, ".html", "(timestamp).html", 1)`. If `--output` doesn't literally contain the substring `.html`, the replace is a no-op and the function returns the original name even though the file already exists — so the second run overwrites the first report with no rename and no warning.
-*Why it matters:* low-frequency trigger, but the failure mode is silent data loss of a prior report, which is worse than an error. *Not yet addressed — Phase 1.*
+**✅ FIXED — Output-name collision without a `.html` extension overwrote silently**
+`generateReportName` (generator.go:524) avoided collisions with `strings.Replace(reportName, ".html", "(timestamp).html", 1)`. If `--output` didn't literally contain the substring `.html`, the replace was a no-op and the function returned the original name even though the file already existed — so the second run overwrote the first report with no rename and no warning.
+*Status:* fixed by inserting the timestamp before whatever extension (if any) the name has, via `filepath.Ext`, instead of assuming `.html`. See `bugs.md` and `TestGenerateReportName` in `internal/report/generator_test.go`.
 
-**EPSS/exploit correlation is exact-match, case-sensitive**
+**Still open — EPSS/exploit correlation is exact-match, case-sensitive**
 `enrichWithEPSSCores` and `enrichWithExploits` (utils/index.tsx:42, :54) join on `epssPerVulnerability.cve === vulnerability.ID` and `exploitPerVulnerability.cveID === vulnerability.ID` respectively. No normalisation of casing or whitespace on either side.
-*Why it matters:* failure mode here is a missing score/flag rather than a wrong one — lower severity than the P0s above, but same root cause pattern. *Not yet addressed — Phase 1. (The new E2E EPSS/exploit scenario and the Vitest enrichment tests both use exact-case CVE IDs, so they don't yet exercise the case-mismatch edge itself.)*
+*Why it matters:* failure mode here is a missing score/flag rather than a wrong one — lower severity than the P0s above, but same root cause pattern. *Not yet addressed — moved to Phase 2 (§7). The E2E EPSS/exploit scenario and the Vitest enrichment tests both use exact-case CVE IDs, so they don't yet exercise the case-mismatch edge itself.*
 
-**Operator CRD label-fallback chain is untested**
-`vulnerabilitiesForOperatorReports` (utils/index.tsx:117) falls back through `trivy-operator.resource.namespace` label → `metadata.namespace` → `""`, and similarly for kind/name/container. The only fixtures exercising this path (`test/data/k8s/operator/vulnerability-reports.json`, used in both `test/e2e/run.mjs` and the new `utils/index.test.ts`) happen to have every label present, so the fallback branches still haven't actually executed anywhere. *Not yet addressed — Phase 1.*
+**✅ TESTED — Operator CRD label-fallback chain**
+`vulnerabilitiesForOperatorReports` (utils/index.tsx:117) falls back through `trivy-operator.resource.namespace` label → `metadata.namespace` → `""`, and similarly for kind/name/container. The only fixture exercising this path previously (`test/data/k8s/operator/vulnerability-reports.json`) has every label present, so the fallback branches had never actually executed anywhere.
+*Status:* `utils/index.test.ts` now has 8 dedicated cases with synthetic fixtures: missing namespace label → `metadata.namespace` fallback, a cluster-scoped report with neither → `""`, missing kind label → `""`, missing name label → `metadata.name` fallback, present vs. absent container label, `artifact.digest` vs. `tag` for Target, a bare (non-`List`-wrapped) CRD object, and the `links`/`primaryLink`/neither fallback for References.
 
 **✅ TESTED — Misleading score-naming could mask a real behaviour change**
 `mapVulnerabilityResults` (utils/index.tsx:371) stores the *maximum* CVSS score across all sources in `vulnerability.CVSS` under fields named `NVD_V2Score`/`NVD_V3Score`.
@@ -92,33 +93,17 @@ Ranked by what the code *decides*, not by file size. These are the functions tha
 
 The existing `generator_test.go` already has the right shape — see `TestReplaceQuotedLiteral_ReportTitleAndDefaultThemePlaceholders`, which parametrises over three quote styles.
 
-**Applied this round** — both now live in `internal/report/generator_test.go`, not just sketched here:
+**Applied** — all five now live in `internal/report/generator_test.go`, not just sketched here:
 - `TestExtractCVEsFromJSON` — standard spacing, no-space-after-colon (the bug), whitespace-with-newline, duplicate CVEs, non-CVE IDs, missing key, empty file.
 - `TestCombineReports` — single file, multi-file ordering, missing-file error, empty-file join.
-
-**Still a sketch — Phase 1**
-
-```go
-// internal/report/generator_test.go — sketch, not applied
-func TestGenerateReportName(t *testing.T) {
-	tests := []struct {
-		name          string
-		existingFile  string // "" = none created
-		requestedName string
-		wantUnchanged bool
-	}{
-		{"no collision", "", "report.html", true},
-		{"collision, .html extension", "report.html", "report.html", false},
-		{"collision, NO .html extension — current bug", "report", "report", true}, // documents the silent-overwrite gap
-	}
-	// ...
-}
-```
+- `TestFilterEPSS` — comment-header passthrough, header detection, matching/non-matching CVEs, malformed short rows skipped, header-only EPSS file.
+- `TestFilterExploit` — matching/non-matching CVEs against a CISA catalog fixture, both-match case.
+- `TestGenerateReportName` — no collision, `.html` collision, no-extension collision (the bug), `.htm` collision.
 
 ## 5. Frontend testing opportunities
 
-**✅ Done this round** — Vitest (`vitest.config.ts`, `npm test` in `src/frontend-app/package.json`) plus:
-1. **Pure mapping functions in `utils/index.tsx`** (`utils/index.test.ts`) — `getVulnerabilities`'s format dispatch for all 6 input shapes, CVSS max-picking, EPSS/exploit enrichment, `removeDuplicateResults` — tested against the real fixtures in `test/data/` (default/results.json, k8s/results.json, k8s/results_k8s_cluster.json, k8s/results_k8s_cluster_summary.json, k8s/operator/vulnerability-reports.json), reusing the same ground truth the Go E2E suite uses.
+**✅ Done** — Vitest (`vitest.config.ts`, `npm test` in `src/frontend-app/package.json`) plus:
+1. **Pure mapping functions in `utils/index.tsx`** (`utils/index.test.ts`) — `getVulnerabilities`'s format dispatch for all 6 input shapes, CVSS max-picking, EPSS/exploit enrichment, `removeDuplicateResults` — tested against the real fixtures in `test/data/` (default/results.json, k8s/results.json, k8s/results_k8s_cluster.json, k8s/results_k8s_cluster_summary.json, k8s/operator/vulnerability-reports.json), reusing the same ground truth the Go E2E suite uses. Plus (Phase 1) 8 synthetic-fixture cases covering the Operator CRD label-fallback chain.
 2. **`types/index.ts`** (`types/index.test.ts`) — `SummaryByCriticalities.addSeverity`/`isEmpty`, `NormalizedResultForDataTable.isRBACAssessment`/`isNotEmptyForK8sSummary`.
 3. **`SeverityTag.tsx`** (`components/shared/SeverityTag.test.ts`) — `isASeverity`/`isNegligible` exhaustive case tables.
 
@@ -150,14 +135,17 @@ Building directly on `test/e2e/run.mjs`, which already proved its worth this ses
 
 Two of the four P0 risks (dedup collision, severity case-sensitivity) are deliberate product-behaviour questions rather than bugs, so they remain **open** — see §3 — but are now pinned by regression tests instead of being silently fixable-or-breakable by accident.
 
-### Phase 1 — could silently hide or mislabel real findings (do next)
-5. Go tests for `filterEPSS` and `filterExploit` (generator.go:148, :326).
-6. Frontend test for the Operator CRD label-fallback chain in `vulnerabilitiesForOperatorReports` (missing-label cases specifically — the happy-path fixture is now covered).
-7. Go test for `generateReportName` (generator.go:524), explicitly covering the missing-`.html`-extension overwrite case.
+### Phase 1 — could silently hide or mislabel real findings — ✅ COMPLETE
+5. ✅ Go tests for `filterEPSS` and `filterExploit` (generator.go:148, :326). `TestFilterEPSS` and `TestFilterExploit` in `internal/report/generator_test.go`.
+6. ✅ Frontend test for the Operator CRD label-fallback chain in `vulnerabilitiesForOperatorReports` — 8 new cases in `utils/index.test.ts` covering every fallback branch the happy-path fixture never exercised.
+7. ✅ Go test for `generateReportName` (generator.go:524) — found and fixed a real silent-overwrite bug along the way (the missing-`.html`-extension case). See `bugs.md` and `TestGenerateReportName`.
 8. ~~Pin down and document the "max across all CVSS sources" behaviour of `mapVulnerabilityResults` with a test~~ — done as part of Phase 0 item 3.
 
-### Phase 2 — robustness, lower blast radius (then)
+Two of the three P1 risks were real bugs and are now fixed (`generateReportName`, and `extractCVEsFromJSON` from Phase 0). The Operator CRD fallback chain had no bug, just no coverage — now covered. One P1 risk (EPSS/exploit case-sensitive matching) is carried forward below rather than fixed, since normalising it is a behaviour change, not a clear bug.
+
+### Phase 2 — robustness, lower blast radius (do next)
 9. Go tests for `internal/epss/downloader.go` and `internal/exploit/downloader.go` against an `httptest.Server`.
 10. React Testing Library coverage for `Vulnerabilities.tsx` interaction behaviour (dedup toggle, column visibility, search). Requires adding `@testing-library/react`.
 11. The Go-level golden-file integration test described in §6.
 12. A deliberately malformed/truncated `--from` file E2E scenario, asserting a clean CLI error rather than a broken report.
+13. Decide on and test case/whitespace normalisation for the EPSS/exploit CVE-ID join (`enrichWithEPSSCores`/`enrichWithExploits`, utils/index.tsx:42, :54) — carried forward from Phase 1 (§3).
