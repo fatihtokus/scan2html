@@ -1,4 +1,4 @@
-.PHONY: clean build test build-frontend e2e-test
+.PHONY: clean build test build-frontend test-frontend e2e-test
 
 clean:
 	rm -rf count
@@ -12,6 +12,9 @@ test:
 build-frontend:
 	cd src/frontend-app && npm ci && npm run build
 	bash scripts/assemble-report-template.sh
+
+test-frontend:
+	cd src/frontend-app && npm ci && npm test
 
 # Critical-path smoke test: builds the real frontend bundle, generates real
 # reports with the real Go binary, and loads them in a real browser to catch

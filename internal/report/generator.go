@@ -235,7 +235,14 @@ func filterEPSS(epssDataFile string) error {
 	return nil
 }
 
-// extractCVEsFromJSON extracts CVEs using the known pattern: "VulnerabilityID": "CVE-2020-13949"
+// extractCVEsFromJSON extracts CVE IDs following the "VulnerabilityID" JSON key,
+// e.g. "VulnerabilityID": "CVE-2020-13949". Whitespace between the key, the
+// colon, and the opening quote is tolerated rather than hardcoded as a single
+// space: a byte-exact '"VulnerabilityID": "' match would silently find
+// nothing -- with no error -- against otherwise-valid JSON that isn't
+// formatted with that exact spacing (e.g. compact/minified JSON produced by
+// json.Marshal or `jq -c`), and this CVE set is what both EPSS and exploit
+// correlation depend on.
 func extractCVEsFromJSON(filename string) (map[string]bool, error) {
 	content, err := os.ReadFile(filename)
 	if err != nil {
@@ -243,34 +250,44 @@ func extractCVEsFromJSON(filename string) (map[string]bool, error) {
 	}
 
 	cveSet := make(map[string]bool)
-	pattern := []byte(`"VulnerabilityID": "`)
-	patternLen := len(pattern)
+	keyPattern := []byte(`"VulnerabilityID"`)
 
 	contentLen := len(content)
 	i := 0
 
 	for i < contentLen {
-		// Find the pattern
-		pos := bytes.Index(content[i:], pattern)
+		// Find the key
+		pos := bytes.Index(content[i:], keyPattern)
 		if pos == -1 {
 			break
 		}
 
-		patternStart := i + pos + patternLen
+		cursor := i + pos + len(keyPattern)
+
+		// Skip to the colon, tolerating whitespace around it
+		cursor = skipJSONWhitespace(content, cursor)
+		if cursor >= contentLen || content[cursor] != ':' {
+			i = cursor
+			continue
+		}
+		cursor++
+		cursor = skipJSONWhitespace(content, cursor)
+		if cursor >= contentLen || content[cursor] != '"' {
+			i = cursor
+			continue
+		}
+		cursor++
 
 		// Find the closing quote
-		quoteEnd := bytes.IndexByte(content[patternStart:], '"')
+		quoteEnd := bytes.IndexByte(content[cursor:], '"')
 		if quoteEnd == -1 {
 			break
 		}
 
-		cveEnd := patternStart + quoteEnd
-		if cveEnd > contentLen {
-			break
-		}
+		cveEnd := cursor + quoteEnd
 
 		// Extract the CVE
-		potentialCVE := string(content[patternStart:cveEnd])
+		potentialCVE := string(content[cursor:cveEnd])
 		if strings.HasPrefix(potentialCVE, "CVE-") {
 			cveSet[potentialCVE] = true
 		}
@@ -281,6 +298,18 @@ func extractCVEsFromJSON(filename string) (map[string]bool, error) {
 	logger.Logger.Infof("Found %d unique CVEs in JSON file", len(cveSet))
 
 	return cveSet, nil
+}
+
+func skipJSONWhitespace(content []byte, i int) int {
+	for i < len(content) {
+		switch content[i] {
+		case ' ', '\t', '\n', '\r':
+			i++
+		default:
+			return i
+		}
+	}
+	return i
 }
 
 func handleExploit(withCachedExploits bool, withExploits bool, reportName string) (bool, error) {

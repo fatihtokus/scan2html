@@ -1,8 +1,10 @@
 package report
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"scan2html/internal/common"
 	"strings"
 	"testing"
 )
@@ -166,5 +168,171 @@ func TestReplaceTextByTextEmptyFile(t *testing.T) {
 
 	if len(got) != 0 {
 		t.Errorf("expected empty output, got %q", got)
+	}
+}
+
+// TestExtractCVEsFromJSON covers the function both filterEPSS and
+// filterExploit depend on to know which CVEs are in the current scan.
+// Whitespace variants are the important case here: the original
+// implementation hardcoded a single space between the colon and the opening
+// quote, so compact/minified JSON (what json.Marshal or `jq -c` produce,
+// with no space after ':') silently extracted zero CVEs -- with no error --
+// which would have silently disabled EPSS/exploit correlation entirely for
+// any such input.
+func TestExtractCVEsFromJSON(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		want    map[string]bool
+	}{
+		{
+			name:    "standard Trivy spacing",
+			content: `{"VulnerabilityID": "CVE-2021-44228", "PkgName": "log4j"}`,
+			want:    map[string]bool{"CVE-2021-44228": true},
+		},
+		{
+			name:    "compact JSON with no space after colon",
+			content: `{"VulnerabilityID":"CVE-2021-44228"}`,
+			want:    map[string]bool{"CVE-2021-44228": true},
+		},
+		{
+			name:    "extra whitespace including a newline",
+			content: "{\"VulnerabilityID\"\n:\n  \"CVE-2021-44228\"}",
+			want:    map[string]bool{"CVE-2021-44228": true},
+		},
+		{
+			name:    "multiple matches with a duplicate",
+			content: `[{"VulnerabilityID": "CVE-2021-1"},{"VulnerabilityID": "CVE-2021-2"},{"VulnerabilityID": "CVE-2021-1"}]`,
+			want:    map[string]bool{"CVE-2021-1": true, "CVE-2021-2": true},
+		},
+		{
+			name:    "non-CVE vulnerability ID is ignored",
+			content: `{"VulnerabilityID": "GHSA-xxxx-yyyy-zzzz"}`,
+			want:    map[string]bool{},
+		},
+		{
+			name:    "no VulnerabilityID key present",
+			content: `{"PkgName": "log4j"}`,
+			want:    map[string]bool{},
+		},
+		{
+			name:    "empty file",
+			content: "",
+			want:    map[string]bool{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			inputFile := filepath.Join(tmpDir, "results.json")
+			if err := os.WriteFile(inputFile, []byte(tt.content), 0644); err != nil {
+				t.Fatalf("failed to write input file: %v", err)
+			}
+
+			got, err := extractCVEsFromJSON(inputFile)
+			if err != nil {
+				t.Fatalf("extractCVEsFromJSON() returned error: %v", err)
+			}
+
+			if !maps.Equal(got, tt.want) {
+				t.Errorf("extractCVEsFromJSON() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestCombineReports covers the function that builds the single data blob
+// every report is rendered from (`generate --from a.json,b.json,...`). It
+// is a plain comma-join of raw file bytes with no validation of JSON
+// validity or shape, so the cases here pin down exactly what that join
+// produces rather than asserting anything is reformatted or checked.
+func TestCombineReports(t *testing.T) {
+	tests := []struct {
+		name     string
+		files    map[string]string // filename (relative to tmpDir) -> content
+		fromArg  []string          // filenames to pass via --from, in order
+		missing  string            // an extra, non-existent filename to include, if any
+		wantErr  bool
+		wantBody string
+	}{
+		{
+			name:     "single file is passed through unchanged",
+			files:    map[string]string{"a.json": `{"Results":[]}`},
+			fromArg:  []string{"a.json"},
+			wantBody: `{"Results":[]}`,
+		},
+		{
+			name:     "two files are joined with a comma",
+			files:    map[string]string{"a.json": `{"a":1}`, "b.json": `{"b":2}`},
+			fromArg:  []string{"a.json", "b.json"},
+			wantBody: `{"a":1},{"b":2}`,
+		},
+		{
+			name:     "three files preserve order",
+			files:    map[string]string{"a.json": `{"a":1}`, "b.json": `{"b":2}`, "c.json": `{"c":3}`},
+			fromArg:  []string{"c.json", "a.json", "b.json"},
+			wantBody: `{"c":3},{"a":1},{"b":2}`,
+		},
+		{
+			name:     "an empty file contributes an empty element",
+			files:    map[string]string{"a.json": `{"a":1}`, "empty.json": ""},
+			fromArg:  []string{"a.json", "empty.json"},
+			wantBody: `{"a":1},`,
+		},
+		{
+			name:    "a missing file errors and writes nothing",
+			files:   map[string]string{"a.json": `{"a":1}`},
+			fromArg: []string{"a.json"},
+			missing: "does-not-exist.json",
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+
+			var fromPaths []string
+			for _, name := range tt.fromArg {
+				path := filepath.Join(tmpDir, name)
+				if err := os.WriteFile(path, []byte(tt.files[name]), 0644); err != nil {
+					t.Fatalf("failed to write fixture file %s: %v", name, err)
+				}
+				fromPaths = append(fromPaths, path)
+			}
+			if tt.missing != "" {
+				fromPaths = append(fromPaths, filepath.Join(tmpDir, tt.missing))
+			}
+
+			tempReportPath := common.GetScan2htmlTempReportPath()
+			_ = os.Remove(tempReportPath)
+			t.Cleanup(func() { _ = os.Remove(tempReportPath) })
+
+			pluginFlags := common.Flags{"--from": strings.Join(fromPaths, ",")}
+			err := CombineReports(pluginFlags)
+
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("CombineReports() expected an error, got nil")
+				}
+				if _, statErr := os.Stat(tempReportPath); statErr == nil {
+					t.Error("CombineReports() wrote a temp report despite returning an error")
+				}
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("CombineReports() returned error: %v", err)
+			}
+
+			got, err := os.ReadFile(tempReportPath)
+			if err != nil {
+				t.Fatalf("failed to read combined report: %v", err)
+			}
+			if string(got) != tt.wantBody {
+				t.Errorf("CombineReports() wrote %q, want %q", got, tt.wantBody)
+			}
+		})
 	}
 }

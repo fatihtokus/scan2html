@@ -38,6 +38,10 @@ jobs:
           cd src/frontend-app/
           npm run build
 
+      - name: Unit tests (Vitest)
+        working-directory: src/frontend-app
+        run: npm test
+
       # - name: Prettier
       #   working-directory: src/frontend-app
       #   run: |

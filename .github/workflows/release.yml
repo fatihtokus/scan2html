@@ -47,6 +47,10 @@ jobs:
           cd src/frontend-app/
           npm run build
 
+      - name: Unit tests (Vitest)
+        working-directory: src/frontend-app
+        run: npm test
+
       - name: Preparing report_template.html
         run: |
           bash scripts/assemble-report-template.sh "$reportTemplate"

@@ -19,7 +19,7 @@
 
 import { chromium } from 'playwright';
 import { execFileSync, execSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,6 +51,43 @@ if (!process.env.SKIP_GO_BUILD) {
 // common.ReadPluginFile resolves report_template.html relative to the
 // binary's own directory, not the cwd -- reportTemplatePath is already
 // written into workDir alongside it, right where it needs to be.
+
+// --with-cached-epss/--with-cached-exploits read these two files from next
+// to the binary (common.GetCachedEPSSDataFile/GetCachedExploitDataFile).
+// Using small inline fixtures instead of the real download keeps this
+// deterministic and network-free; the CVE ID matches one that's actually
+// present in test/data/default/results.json so filterEPSS/filterExploit's
+// CVE-set intersection has something real to match against.
+writeFileSync(
+  path.join(workDir, 'epss_scores-current.csv'),
+  '#model_version:v2023.03.01,score_date:2024-01-01T00:00:00+0000\n' +
+    'cve,epss,percentile\n' +
+    'CVE-2022-1996,0.0431,0.70000\n',
+);
+writeFileSync(
+  path.join(workDir, 'known_exploited_vulnerabilities.json'),
+  JSON.stringify({
+    title: 'Test KEV Catalog',
+    catalogVersion: 'test',
+    dateReleased: '2024-01-01T00:00:00Z',
+    count: 1,
+    vulnerabilities: [
+      {
+        cveID: 'CVE-2022-1996',
+        vendorProject: 'go-restful',
+        product: 'go-restful',
+        vulnerabilityName: 'Test',
+        dateAdded: '2024-01-01',
+        shortDescription: 'test',
+        requiredAction: 'test',
+        dueDate: '2024-01-01',
+        knownRansomwareCampaignUse: 'Unknown',
+        notes: '',
+        cwes: [],
+      },
+    ],
+  }),
+);
 
 // --- 2. Critical-path scenarios ---------------------------------------------
 // Each scenario generates a report from a real fixture and asserts:
@@ -103,6 +140,37 @@ const scenarios = [
       }
     },
   },
+  {
+    // Exercises handleEPSS/handleExploit end-to-end (generator.go). Before
+    // this scenario, no E2E run touched that pipeline at all -- a hardcoded
+    // JSON byte-pattern regression in extractCVEsFromJSON (see bugs.md and
+    // testing-roadmap.md §3) would silently produce zero matches and ship a
+    // report with no EPSS scores or exploit flags, with no error anywhere.
+    name: 'EPSS + exploit correlation (cached)',
+    args: ['generate', '--with-cached-epss', '--with-cached-exploits', '--from', 'test/data/default/results.json'],
+    menuCategory: 'Vulnerabilities',
+    extraChecks: async (page) => {
+      const bodyText = await page.locator('.ant-table-tbody').first().innerText();
+      if (!bodyText.includes('4.31')) {
+        throw new Error(`expected EPSS score "4.31" for CVE-2022-1996 in table, got: ${bodyText.slice(0, 800)}`);
+      }
+      if (!bodyText.includes('CISA KEV')) {
+        throw new Error(`expected a "CISA KEV" exploit badge in table, got: ${bodyText.slice(0, 800)}`);
+      }
+    },
+  },
+  {
+    // CombineReports' comma-join path (generator.go) is otherwise only
+    // exercised with a single --from file by every other scenario here.
+    // default/results.json has 281 vulnerabilities and
+    // k8s/results_k8s_cluster.json has 117 (independently verified against
+    // the fixtures) -- the exact combined count of 398 proves both files'
+    // contents actually made it into the report, not just one of them.
+    name: 'multi-file --from combines vulnerability counts',
+    args: ['generate', '--from', 'test/data/default/results.json,test/data/k8s/results_k8s_cluster.json'],
+    menuCategory: 'Vulnerabilities',
+    expectedMenuCount: 398,
+  },
 ];
 
 // --- 3. Run each scenario in a real browser ---------------------------------
@@ -140,7 +208,11 @@ for (const scenario of scenarios) {
     const re = new RegExp(`${scenario.menuCategory.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\((\\d+)`);
     const match = menuText.match(re);
     const count = match ? parseInt(match[1], 10) : 0;
-    if (!(count > 0)) {
+    if (scenario.expectedMenuCount !== undefined) {
+      if (count !== scenario.expectedMenuCount) {
+        throw new Error(`expected "${scenario.menuCategory}" count to be exactly ${scenario.expectedMenuCount} in menu, got ${count} (menu text: ${menuText})`);
+      }
+    } else if (!(count > 0)) {
       throw new Error(`expected "${scenario.menuCategory}" count > 0 in menu, got menu text: ${menuText}`);
     }
 

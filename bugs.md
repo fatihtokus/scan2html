@@ -26,6 +26,11 @@
   Fixed by adding `replaceQuotedLiteral` in `internal/report/generator.go`, which detects whether the bundle used backtick, double-quote, or single-quote literals at runtime instead of assuming one. Any future minifier/bundler change can flip the quote style again without silently breaking these flags.
   Covered by `TestReplaceQuotedLiteral_ReportTitleAndDefaultThemePlaceholders` (parametrized over all three quote styles) and `TestReplaceQuotedLiteral_NotFoundReturnsError` in `internal/report/generator_test.go`, plus `test/e2e/run.mjs`'s dark-mode scenario, which asserts `data-theme="dark"` on the rendered page rather than just the absence of a crash.
 
+- **`extractCVEsFromJSON` silently found zero CVEs against compact JSON** (`internal/report/generator.go`)
+  Found while writing `testing-roadmap.md`'s Phase 0 tests: the function hardcoded a byte-exact `"VulnerabilityID": "` pattern (colon, one space, quote). Compact/minified JSON — what `json.Marshal` or `jq -c` produce, with no space after the colon — doesn't match that pattern at all, so the CVE set came back empty with no error. `filterEPSS` and `filterExploit` both depend on this set, so either one would silently apply to zero vulnerabilities against such input.
+  Fixed by replacing the single hardcoded pattern with a small whitespace-tolerant scan (`skipJSONWhitespace`): find the `"VulnerabilityID"` key, then skip any whitespace before/after the colon and before the opening quote, rather than assuming exactly one space.
+  Covered by `TestExtractCVEsFromJSON` in `internal/report/generator_test.go` (standard spacing, no-space-after-colon, whitespace-with-newline, duplicates, non-CVE IDs, missing key, empty file).
+
 ## Open
 
 _None currently._
