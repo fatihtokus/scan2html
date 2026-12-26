@@ -61,7 +61,7 @@ func GenerateHtmlReport(pluginFlags common.Flags, version string) error {
 	if err != nil {
 		return fmt.Errorf("failed to encode report title: %v", err)
 	}
-	err = replaceTextByText(reportName, "REPORT_TITLE:`Temp Trivy Report`", fmt.Sprintf("REPORT_TITLE:%s", titleJSON))
+	err = replaceQuotedLiteral(reportName, "REPORT_TITLE:", "Temp Trivy Report", "", string(titleJSON))
 	if err != nil {
 		return fmt.Errorf("failed to replace report title in %s: %v", reportName, err)
 	}
@@ -74,7 +74,7 @@ func GenerateHtmlReport(pluginFlags common.Flags, version string) error {
 	if err != nil {
 		return fmt.Errorf("failed to encode default theme: %v", err)
 	}
-	err = replaceTextByText(reportName, "DEFAULT_THEME:`light`}", fmt.Sprintf("DEFAULT_THEME:%s}", themeJSON))
+	err = replaceQuotedLiteral(reportName, "DEFAULT_THEME:", "light", "}", string(themeJSON))
 	if err != nil {
 		return fmt.Errorf("failed to replace default theme in %s: %v", reportName, err)
 	}
@@ -404,6 +404,30 @@ func replaceTextByFile(inputFile, searchText, replaceFile string) error {
 		return fmt.Errorf("could not read file %s: %v", replaceFile, err)
 	}
 	return replaceTextByText(inputFile, searchText, escapeForInlineScript(string(replaceContent)))
+}
+
+// replaceQuotedLiteral replaces `prefix<quote>value<quote>suffix` with
+// `prefix<replacement>suffix`, auto-detecting which quote character (`, ", or ')
+// the frontend bundle's minifier used for this string literal. That choice is a
+// minifier/bundler implementation detail we don't control (e.g. it silently
+// flipped from backtick to double-quote when a Vite major-version bump changed
+// bundlers) and replaceTextByText does not report an error when its search text
+// isn't found, so hardcoding one quote style here previously made this
+// substitution silently no-op instead of failing when the minifier's choice
+// changed, leaving the placeholder's default value in the shipped report.
+func replaceQuotedLiteral(reportName, prefix, value, suffix, replacement string) error {
+	content, err := os.ReadFile(reportName)
+	if err != nil {
+		return fmt.Errorf("could not read file %s: %v", reportName, err)
+	}
+	text := string(content)
+	for _, quote := range []string{"`", `"`, "'"} {
+		search := prefix + quote + value + quote + suffix
+		if strings.Contains(text, search) {
+			return replaceTextByText(reportName, search, prefix+replacement+suffix)
+		}
+	}
+	return fmt.Errorf("could not find literal %s<quote>%s<quote>%s in %s (tried backtick/double/single quotes)", prefix, value, suffix, reportName)
 }
 
 // replaceTextByText replaces occurrences of search_text in the input file with replace_content.

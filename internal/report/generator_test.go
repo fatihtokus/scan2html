@@ -49,29 +49,58 @@ func TestReplaceTextByFileEscapesScriptBreakout(t *testing.T) {
 	}
 }
 
-func TestReplaceTextByText_ReportTitleAndDefaultThemePlaceholders(t *testing.T) {
+// TestReplaceQuotedLiteral_ReportTitleAndDefaultThemePlaceholders covers the
+// bug where a frontend bundler/minifier change (Vite 8's Rolldown/Oxc vs.
+// Rollup+esbuild) silently flips the quote character used for these string
+// literals from backtick to double-quote. replaceTextByText does a literal
+// substring match and reports no error when it finds nothing to replace, so
+// hardcoding one quote style made --report-title/--dark-mode silently no-op
+// the moment the bundler's quoting style changed. Every quote style a
+// minifier might plausibly emit is exercised here so a future bundler change
+// can't reintroduce the same silent failure.
+func TestReplaceQuotedLiteral_ReportTitleAndDefaultThemePlaceholders(t *testing.T) {
+	for _, quote := range []string{"`", `"`, "'"} {
+		t.Run("quote="+quote, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			inputFile := filepath.Join(tmpDir, "report.html")
+			inputContent := "TN=[{REPORT_TITLE:" + quote + "Temp Trivy Report" + quote + ",DEFAULT_THEME:" + quote + "light" + quote + "}],"
+			if err := os.WriteFile(inputFile, []byte(inputContent), 0644); err != nil {
+				t.Fatalf("failed to write input file: %v", err)
+			}
+
+			if err := replaceQuotedLiteral(inputFile, "REPORT_TITLE:", "Temp Trivy Report", "", `"My Report"`); err != nil {
+				t.Fatalf("replaceQuotedLiteral returned error for REPORT_TITLE: %v", err)
+			}
+			if err := replaceQuotedLiteral(inputFile, "DEFAULT_THEME:", "light", "}", `"dark"`); err != nil {
+				t.Fatalf("replaceQuotedLiteral returned error for DEFAULT_THEME: %v", err)
+			}
+
+			got, err := os.ReadFile(inputFile)
+			if err != nil {
+				t.Fatalf("failed to read output file: %v", err)
+			}
+
+			want := `TN=[{REPORT_TITLE:"My Report",DEFAULT_THEME:"dark"}],`
+			if string(got) != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestReplaceQuotedLiteral_NotFoundReturnsError(t *testing.T) {
 	tmpDir := t.TempDir()
 	inputFile := filepath.Join(tmpDir, "report.html")
-	inputContent := "TN=[{REPORT_TITLE:`Temp Trivy Report`,DEFAULT_THEME:`light`}],"
+	// Neither backtick, double, nor single quotes -- e.g. a future minifier
+	// that drops quotes around simple identifiers, or an unrelated format.
+	inputContent := "TN=[{REPORT_TITLE:Temp Trivy Report}],"
 	if err := os.WriteFile(inputFile, []byte(inputContent), 0644); err != nil {
 		t.Fatalf("failed to write input file: %v", err)
 	}
 
-	if err := replaceTextByText(inputFile, "REPORT_TITLE:`Temp Trivy Report`", `REPORT_TITLE:"My Report"`); err != nil {
-		t.Fatalf("replaceTextByText returned error for REPORT_TITLE: %v", err)
-	}
-	if err := replaceTextByText(inputFile, "DEFAULT_THEME:`light`}", `DEFAULT_THEME:"dark"}`); err != nil {
-		t.Fatalf("replaceTextByText returned error for DEFAULT_THEME: %v", err)
-	}
-
-	got, err := os.ReadFile(inputFile)
-	if err != nil {
-		t.Fatalf("failed to read output file: %v", err)
-	}
-
-	want := `TN=[{REPORT_TITLE:"My Report",DEFAULT_THEME:"dark"}],`
-	if string(got) != want {
-		t.Errorf("got %q, want %q", got, want)
+	err := replaceQuotedLiteral(inputFile, "REPORT_TITLE:", "Temp Trivy Report", "", `"My Report"`)
+	if err == nil {
+		t.Fatal("expected an error when no quote style matches, got nil")
 	}
 }
 

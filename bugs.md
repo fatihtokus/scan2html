@@ -21,6 +21,11 @@
   Fixed by pinning `vite` to `^7.3.8` and `@vitejs/plugin-react` to `^4.7.0` — Vite 7 keeps the working Rollup+esbuild toolchain and also resolves CVEs that affected the Vite 5.x dev server (those CVEs are dev-server-only and don't affect the shipped static report, but `npm audit` has no fix for them within the 5.x line).
   Verified by building the frontend, assembling `report_template.html` the same way `.github/workflows/release-candidate.yml` does, generating a real report with the Go binary, and loading it in headless Chromium (Playwright) with zero console errors, in both light and dark mode. Shipped in `v0.3.28-rc.2`.
 
+- **`--report-title` and `--dark-mode` silently did nothing** (`internal/report/generator.go`)
+  Found while writing the E2E test suite for the bug above: the just-shipped Vite 7 pin fixed the crash, but `GenerateHtmlReport` replaced the bundled `REPORT_TITLE`/`DEFAULT_THEME` placeholders by matching a hardcoded backtick-quoted literal (`` REPORT_TITLE:`Temp Trivy Report` ``), which only ever matched because Vite 8's Rolldown/Oxc minifier happened to emit backtick-quoted strings. Vite 7's Rollup+esbuild minifier emits double-quoted strings instead, so the literal search silently matched nothing — `replaceTextByText` doesn't error when its search text isn't found — leaving every report's title and theme at their compiled-in defaults ("Temp Trivy Report", light) regardless of the flags passed.
+  Fixed by adding `replaceQuotedLiteral` in `internal/report/generator.go`, which detects whether the bundle used backtick, double-quote, or single-quote literals at runtime instead of assuming one. Any future minifier/bundler change can flip the quote style again without silently breaking these flags.
+  Covered by `TestReplaceQuotedLiteral_ReportTitleAndDefaultThemePlaceholders` (parametrized over all three quote styles) and `TestReplaceQuotedLiteral_NotFoundReturnsError` in `internal/report/generator_test.go`, plus `test/e2e/run.mjs`'s dark-mode scenario, which asserts `data-theme="dark"` on the rendered page rather than just the absence of a crash.
+
 ## Open
 
 _None currently._
