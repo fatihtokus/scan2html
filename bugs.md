@@ -16,6 +16,11 @@
   A file descriptor leak — noticed while fixing the last-line-drop bug above. `bufio.Writer.Flush()` already flushed the buffered data to disk, so there was no data-loss risk, just a leaked fd per call (this function runs up to 5 times per report generation).
   Fixed by adding `defer tempFile.Close()` right after `os.CreateTemp`, alongside the existing `defer file.Close()` for the input file. Safe with the later `copyAndRemove`, which reopens the temp file by name rather than using the original fd.
 
+- **Generated reports crashed blank with `TypeError: e is not a function`** (`src/frontend-app/package.json`)
+  A devDependency bump on `release-candidate` took `vite` from `^5.4.14` to `^8.1.5` (and `@vitejs/plugin-react` 4→6). Vite 8 switches its default bundler/minifier from Rollup+esbuild to the newer Rolldown+Oxc (Rust-based) toolchain, which mis-compiles `@ant-design/cssinjs` (antd's internal CSS-in-JS style engine). The resulting minified `app.js` threw inside nested `forEach` calls the moment the app rendered — on every report, regardless of theme or scan data, including the bundled default sample data. Confirmed by building with antd held at the same resolved version and only flipping the Vite major version: Vite 8 crashed every time, Vite 6/7 (still Rollup+esbuild) did not.
+  Fixed by pinning `vite` to `^7.3.8` and `@vitejs/plugin-react` to `^4.7.0` — Vite 7 keeps the working Rollup+esbuild toolchain and also resolves CVEs that affected the Vite 5.x dev server (those CVEs are dev-server-only and don't affect the shipped static report, but `npm audit` has no fix for them within the 5.x line).
+  Verified by building the frontend, assembling `report_template.html` the same way `.github/workflows/release-candidate.yml` does, generating a real report with the Go binary, and loading it in headless Chromium (Playwright) with zero console errors, in both light and dark mode. Shipped in `v0.3.28-rc.2`.
+
 ## Open
 
 _None currently._
