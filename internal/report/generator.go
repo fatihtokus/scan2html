@@ -595,6 +595,18 @@ func CombineReports(pluginFlags common.Flags) error {
 			return fmt.Errorf("failed to read file %s: %w", file, err)
 		}
 
+		// Invalid JSON here doesn't fail the CLI at all today -- it gets
+		// spliced straight into the report's inline <script> as a literal
+		// (not JSON.parse'd), so malformed content turns into a JS syntax
+		// error that breaks the ENTIRE bundle: a blank page with nothing in
+		// the UI explaining why, only visible in the browser console.
+		// Validating here turns that into an actionable CLI error instead.
+		// An empty file is treated as a deliberate "no data" placeholder,
+		// not malformed input.
+		if len(content) > 0 && !json.Valid(content) {
+			return fmt.Errorf("file %s does not contain valid JSON", file)
+		}
+
 		resultFileContents = append(resultFileContents, string(content))
 	}
 

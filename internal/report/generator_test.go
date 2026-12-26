@@ -288,6 +288,16 @@ func TestCombineReports(t *testing.T) {
 			missing: "does-not-exist.json",
 			wantErr: true,
 		},
+		{
+			// Invalid JSON used to pass straight through (CombineReports is
+			// a plain byte join), producing a report that's a hard JS
+			// syntax error -- a blank page with nothing in the UI
+			// explaining why. See bugs.md.
+			name:    "malformed (truncated) JSON errors instead of producing a broken report",
+			files:   map[string]string{"a.json": `{"this is": "not valid json, truncated`},
+			fromArg: []string{"a.json"},
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {

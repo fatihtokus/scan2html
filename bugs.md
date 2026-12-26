@@ -36,6 +36,11 @@
   Fixed by using `filepath.Ext`/`strings.TrimSuffix` to insert the timestamp before whatever extension (if any) the name has, instead of assuming `.html` specifically — this guarantees the returned name always differs from the input on a collision, regardless of extension.
   Covered by `TestGenerateReportName` in `internal/report/generator_test.go` (no collision, `.html` collision, no-extension collision, `.htm` collision).
 
+- **A malformed `--from` file produced a blank report instead of a CLI error** (`internal/report/generator.go`, function `CombineReports`)
+  Found while implementing Phase 2 of `testing-roadmap.md`, adding the "malformed input" E2E scenario the roadmap had proposed (which originally assumed the CLI already produced "a clean error" — it didn't). `CombineReports` was a plain `strings.Join` of raw file bytes with no JSON validation at all. Its output gets spliced directly into the report's inline `<script>` as a JavaScript array literal (not `JSON.parse`'d), so invalid JSON turned into a hard JS syntax error that breaks the entire bundle: the CLI exited 0 and logged "created successfully," but the resulting report was a blank page with nothing in the UI explaining why — only visible as `pageerror: Invalid or unexpected token` in the browser console.
+  Fixed by validating each file's content with `encoding/json.Valid` before joining; a non-empty file that isn't valid JSON now fails the CLI immediately with `file <name> does not contain valid JSON` and produces no report at all. An empty file is still treated as a deliberate "no data" placeholder, not malformed input, so that case is unaffected.
+  Covered by a new case in `TestCombineReports` (`internal/report/generator_test.go`) and by `test/e2e/run.mjs`'s `"malformed --from file fails the CLI instead of producing a broken report"` scenario, which was verified to actually fail before the fix (reverted the fix locally and confirmed the scenario catches the regression) before being confirmed green after it.
+
 ## Open
 
 _None currently._

@@ -278,6 +278,26 @@ describe("getVulnerabilities — EPSS and exploit enrichment", () => {
     const got = getVulnerabilities([fixture], [], emptyKnownExploited);
     expect(got.every((v) => v.Exploits === undefined)).toBe(true);
   });
+
+  it("deliberately does NOT match a differently-cased CVE ID", () => {
+    // Decision (testing-roadmap.md §3/§7, Phase 2 item): CVE identifiers are
+    // not free-text user input -- they're a structured, canonical format
+    // ("CVE-YYYY-NNNNN...") defined by MITRE/NVD, and both of this app's
+    // sources (the FIRST.org EPSS feed and CISA's KEV catalog) always emit
+    // them uppercase, exactly as Trivy's own VulnerabilityID does. There is
+    // no realistic input that would produce a casing mismatch here, so
+    // adding normalisation would be defending against a scenario that can't
+    // actually happen. This test exists to make that a conscious, tested
+    // decision rather than an unexamined gap -- if a real-world casing
+    // mismatch ever does surface, this is the test to change.
+    const epssData = [{ cve: "cve-2021-44228", epss: 0.9731, percentile: 0.99 }];
+    const knownExploited = [{ count: 1, vulnerabilities: [{ cveID: "cve-2021-44228" }] }] as any;
+    const got = getVulnerabilities([fixture], epssData, knownExploited);
+
+    const log4j = got.find((v) => v.ID === "CVE-2021-44228");
+    expect(log4j?.EPSS_Score).toBeUndefined();
+    expect(log4j?.Exploits).toBeUndefined();
+  });
 });
 
 describe("removeDuplicateResults", () => {

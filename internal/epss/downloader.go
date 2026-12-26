@@ -22,9 +22,13 @@ func PrepareEpssDataForCaching() (string, error) {
 	return prepareEpssData(pathToPluginDir)
 }
 
+// epssURL is a var, not a const, so tests can point it at an httptest.Server
+// instead of the real endpoint (mirrors findTrivyInstallation's test seam in
+// internal/trivy/runner.go).
+var epssURL = "https://epss.empiricalsecurity.com"
+
 func prepareEpssData(basePath string) (string, error) {
 	const (
-		epssURL        = "https://epss.empiricalsecurity.com"
 		epssGZFileName = "epss_scores-current.csv.gz"
 		epssFileName   = "epss_scores-current.csv"
 	)

@@ -2,7 +2,7 @@
 
 A prioritised map of what's tested, what isn't, and what's worth testing next — ranked by how likely a gap is to make the tool silently report the *wrong* thing about a scan, rather than by how it affects coverage percentage. This is a living document: updated whenever a roadmap item is completed or new critical logic is added, not just written once.
 
-At a glance: Phase 0 **and** Phase 1 are complete (4 bugs found and fixed total, 49 frontend tests, 8 E2E scenarios, 6 new Go test functions). 2 P0 risks remain **open by design** — real product-behaviour questions, not bugs, now pinned by regression tests rather than fixed silently. 1 P1 gap and 4 P2 items remain.
+At a glance: Phases 0, 1, **and 2 are all complete** (6 bugs found and fixed total, 53 frontend tests, 9 E2E scenarios, 11 Go test functions/files). 2 P0 risks remain **open by design** — real product-behaviour questions, not bugs, now pinned by regression tests rather than fixed silently. One further risk (EPSS/exploit CVE-ID casing) was reviewed and deliberately left unchanged — see §3. Nothing is currently queued; new items get added here as new critical logic or gaps are found, per the standing instruction to keep this document current.
 
 ## 1. Existing coverage
 
@@ -13,12 +13,13 @@ The Go backend is reasonably tested at the unit level. The frontend has none. Th
 | `internal/common` | `flags_test.go` | 14-case table test of `RetrievePluginFlagsAndCommand` — flag parsing, deprecated usage, SPDX rewrite, download-all shortcut. |
 | `internal/common` | `common_test.go` | One path-construction function only. |
 | `internal/report` | `generator_test.go` | `replaceTextByFile` XSS-escaping; `replaceQuotedLiteral` across backtick/double/single quotes + not-found error; `replaceTextByText` trailing-newline edge cases; `extractCVEsFromJSON`, `CombineReports`, `filterEPSS`, `filterExploit`, `generateReportName` (all added across Phase 0/1). |
+| `internal/report` | `golden_file_integration_test.go` | `CombineReports` → `filterEPSS` → `filterExploit` chained together against the real `test/data/default/results.json` fixture, asserting on the resulting files directly — no browser required (added Phase 2). |
 | `internal/report` | `sanitize_test.go` | `escapeForInlineScript` — the #214 script-breakout fix. |
 | `internal/trivy` | `runner_test.go` | `GenerateJsonReport` against a mock `trivy` binary — exit codes, missing output. |
-| `internal/epss` | *none* | Download, decompress, backtick-wrap — all untested. |
-| `internal/exploit` | *none* | CISA KEV download — untested. |
-| `src/frontend-app` | `utils/index.test.ts`, `types/index.test.ts`, `components/shared/SeverityTag.test.ts` | Vitest. 49 tests covering format dispatch (all 6 input shapes), CVSS max-picking, EPSS/exploit enrichment, dedup collision behaviour, `SummaryByCriticalities` severity bucketing, `isRBACAssessment`, `isASeverity`/`isNegligible`, and the Operator CRD label-fallback chain (added Phase 1). |
-| `test/e2e` | `run.mjs` | 8 scenarios (was 6), real browser, CI-gated on every PR and release. Added the EPSS/exploit-correlation and multi-file `--from` scenarios this round. |
+| `internal/epss` | `downloader_test.go` | `decompressFile` (incl. non-gzip input), `DownloadFile` (incl. non-200 status) via `httptest.Server`, `AddBackticksToFile`, and the full `PrepareEpssDataTemporarily` pipeline end-to-end (added Phase 2; `epssURL` is now a var, not a const, as a test seam). |
+| `internal/exploit` | `downloader_test.go` | The full `PrepareExploitDataTemporarily` pipeline via `httptest.Server`, incl. an HTTP-error case (added Phase 2; `cisaURL` is now a var as a test seam). |
+| `src/frontend-app` | `utils/index.test.ts`, `types/index.test.ts`, `components/shared/SeverityTag.test.ts`, `components/trivy-report/Vulnerabilities.test.tsx` | Vitest + React Testing Library. 53 tests covering format dispatch (all 6 input shapes), CVSS max-picking, EPSS/exploit enrichment, dedup collision behaviour, `SummaryByCriticalities` severity bucketing, `isRBACAssessment`, `isASeverity`/`isNegligible`, the Operator CRD label-fallback chain, and (Phase 2) component-level dedup toggle / column visibility / search-filter behaviour. |
+| `test/e2e` | `run.mjs` | 9 scenarios (was 6), real browser, CI-gated on every PR and release. Added EPSS/exploit-correlation, multi-file `--from`, and malformed-input scenarios across this session. |
 
 ## 2. Critical business logic
 
@@ -59,9 +60,9 @@ Ranked by what the code *decides*, not by file size. These are the functions tha
 *Why it matters:* other parts of the same codebase (`SeverityToolbar.tsx`, `SeverityTag.tsx`) already `.toLowerCase()` before comparing severity. This one path doesn't.
 *Status:* not fixed yet (normalising this changes real counting behaviour, left for Phase 1 rather than bundled silently into test-writing). `types/index.test.ts`'s `"does NOT count lower- or mixed-case severity strings"` test now pins the current gap explicitly so it can't regress further or get "fixed" accidentally-inconsistently elsewhere.
 
-**✅ TESTED — `CombineReports` had zero tests**
-`CombineReports` (generator.go:537) is a plain `strings.Join(contents, ",")` over every `--from` file, with no validation that any file is valid JSON and no normalisation of object-vs-array shape.
-*Status:* `TestCombineReports` in `internal/report/generator_test.go` now covers single-file, multi-file ordering, missing-file errors, and empty-file joins. The underlying lack of JSON validation is unchanged — the test suite now just makes any regression in the join behaviour itself visible immediately.
+**✅ FIXED — `CombineReports` had zero tests, and no JSON validation**
+`CombineReports` (generator.go:537) was a plain `strings.Join(contents, ",")` over every `--from` file, with no validation that any file is valid JSON. Its output gets spliced directly into the report's inline `<script>` as a JS array literal (not `JSON.parse`'d), so a malformed file turned into a hard JS syntax error that broke the entire bundle — a blank page with nothing in the UI explaining why.
+*Status:* `TestCombineReports` in `internal/report/generator_test.go` covers single-file, multi-file ordering, missing-file errors, and empty-file joins. Each file's content is now also validated with `encoding/json.Valid` (Phase 2), turning that blank-page failure into an immediate, actionable CLI error — see `bugs.md` and the `test/e2e/run.mjs` malformed-input scenario (verified to actually catch the regression: reverted the fix locally and confirmed the scenario fails before it, passes after).
 
 ### P1 — could silently hide or mislabel real findings
 
@@ -69,9 +70,9 @@ Ranked by what the code *decides*, not by file size. These are the functions tha
 `generateReportName` (generator.go:524) avoided collisions with `strings.Replace(reportName, ".html", "(timestamp).html", 1)`. If `--output` didn't literally contain the substring `.html`, the replace was a no-op and the function returned the original name even though the file already existed — so the second run overwrote the first report with no rename and no warning.
 *Status:* fixed by inserting the timestamp before whatever extension (if any) the name has, via `filepath.Ext`, instead of assuming `.html`. See `bugs.md` and `TestGenerateReportName` in `internal/report/generator_test.go`.
 
-**Still open — EPSS/exploit correlation is exact-match, case-sensitive**
+**✅ REVIEWED (no fix needed) — EPSS/exploit correlation is exact-match, case-sensitive**
 `enrichWithEPSSCores` and `enrichWithExploits` (utils/index.tsx:42, :54) join on `epssPerVulnerability.cve === vulnerability.ID` and `exploitPerVulnerability.cveID === vulnerability.ID` respectively. No normalisation of casing or whitespace on either side.
-*Why it matters:* failure mode here is a missing score/flag rather than a wrong one — lower severity than the P0s above, but same root cause pattern. *Not yet addressed — moved to Phase 2 (§7). The E2E EPSS/exploit scenario and the Vitest enrichment tests both use exact-case CVE IDs, so they don't yet exercise the case-mismatch edge itself.*
+*Status:* deliberately left as-is (Phase 2). CVE identifiers are a structured, canonical format (MITRE/NVD's `CVE-YYYY-NNNNN...`), and both of this app's sources — the FIRST.org EPSS feed and CISA's KEV catalog — always emit them uppercase, exactly as Trivy's own `VulnerabilityID` does. There's no realistic input that would produce a casing mismatch, so adding normalisation would defend against a scenario that can't actually happen. `utils/index.test.ts`'s `"deliberately does NOT match a differently-cased CVE ID"` test makes this a conscious, tested decision rather than an unexamined gap.
 
 **✅ TESTED — Operator CRD label-fallback chain**
 `vulnerabilitiesForOperatorReports` (utils/index.tsx:117) falls back through `trivy-operator.resource.namespace` label → `metadata.namespace` → `""`, and similarly for kind/name/container. The only fixture exercising this path previously (`test/data/k8s/operator/vulnerability-reports.json`) has every label present, so the fallback branches had never actually executed anywhere.
@@ -83,11 +84,13 @@ Ranked by what the code *decides*, not by file size. These are the functions tha
 
 ### P2 — robustness, lower blast radius
 
-**Malformed EPSS/CSV rows are silently skipped**
+**✅ TESTED (incidentally) — Malformed EPSS/CSV rows are silently skipped**
 `filterEPSS` (generator.go:148) `continue`s past any row that fails CSV parsing or has fewer than 3 fields, with no count of how many rows were skipped logged anywhere a human would see it.
+*Status:* `TestFilterEPSS`'s `"a short/malformed row is silently skipped, not an error"` case (added Phase 1) already exercises this exact path. The behaviour itself (no skip-count logged) is unchanged — low enough impact that it isn't worth a dedicated fix, but it's no longer unverified.
 
-**Network-fetch helpers are entirely untested**
-`internal/epss/downloader.go` and `internal/exploit/downloader.go` — gzip decompression, backtick-wrapping, HTTP status handling — have no tests. Lower priority because failures here are typically loud (download errors), not silent.
+**✅ TESTED — Network-fetch helpers were entirely untested**
+`internal/epss/downloader.go` and `internal/exploit/downloader.go` — gzip decompression, backtick-wrapping, HTTP status handling — had no tests.
+*Status:* `epssURL`/`cisaURL` were changed from `const` to package-level `var` (mirroring `internal/trivy/runner.go`'s existing `findTrivyInstallation` test-seam pattern), so `downloader_test.go` in each package can point the full download pipeline at an `httptest.Server` instead of only unit-testing the parameterized sub-functions in isolation.
 
 ## 4. Table-driven Go test opportunities
 
@@ -107,9 +110,7 @@ The existing `generator_test.go` already has the right shape — see `TestReplac
 2. **`types/index.ts`** (`types/index.test.ts`) — `SummaryByCriticalities.addSeverity`/`isEmpty`, `NormalizedResultForDataTable.isRBACAssessment`/`isNotEmptyForK8sSummary`.
 3. **`SeverityTag.tsx`** (`components/shared/SeverityTag.test.ts`) — `isASeverity`/`isNegligible` exhaustive case tables.
 
-**Still open — Phase 2**
-
-4. **Component behaviour (React Testing Library)** — in `Vulnerabilities.tsx`: toggling "Enable Deduplication" actually changes row count; the column-visibility checkboxes actually hide/show columns; `getColumnSearchProps`'s search box actually filters. (RTL itself isn't installed yet — this needs `@testing-library/react` added alongside the Vitest setup above.)
+4. **Component behaviour (React Testing Library)** (`Vulnerabilities.test.tsx`, Phase 2) — toggling "Enable Deduplication" actually changes which rows render; the column-visibility checkboxes actually hide/show the corresponding `<th>`; `getColumnSearchProps`'s search box actually narrows the table to matching rows. (Two antd-specific gotchas worth knowing if extending this: the `SearchOutlined` icon contributes its own accessible name, so the Search button's full accessible name is `"search Search"` not `"Search"`; and once a search is confirmed, the matched column renders through `react-highlight-words`, splitting the text across multiple DOM nodes, so assert on `textContent` rather than an exact text node.)
 
 **Explicitly not worth testing:** purely presentational components with no branching — `CodeDisplay.tsx`'s line rendering, `TableTitle.tsx`, static menu-item wiring in `App.tsx`. Adding tests here would move a coverage number without catching a regression a human would notice.
 
@@ -117,13 +118,11 @@ The existing `generator_test.go` already has the right shape — see `TestReplac
 
 Building directly on `test/e2e/run.mjs`, which already proved its worth this session (it would have caught the Vite 8 incident outright, and its assertions caught the title/theme regression that a weaker "did it crash" check would have missed).
 
-**✅ Done this round**
+**✅ All done**
 - **EPSS/exploit end-to-end scenario** — `handleEPSS`/`handleExploit` in `generator.go` are now exercised by the `"EPSS + exploit correlation (cached)"` scenario, using small inline cached fixtures (no network dependency) and asserting the exact EPSS score and a "CISA KEV" badge actually render.
 - **Multi-file `--from` scenario** — `"multi-file --from combines vulnerability counts"` joins `default/results.json` (281 vulnerabilities) and `k8s/results_k8s_cluster.json` (117), asserting the menu shows the exact combined count of 398 — proof both files' data made it in, not just one.
-
-**Still open — Phase 2**
-- **Malformed-input scenario** — a deliberately truncated/invalid `--from` file should produce a clear CLI error, not a silently broken or half-rendered report; worth a negative-path test.
-- **Go-level "golden file" test** (cheaper than full E2E) — run `CombineReports` + `filterEPSS` + `filterExploit` together against the real `test/data/` fixtures and assert on the resulting temp JSON directly, no browser required. Pins exact data-shape regressions at a fraction of the E2E suite's runtime.
+- **Malformed-input scenario** (Phase 2) — `"malformed --from file fails the CLI instead of producing a broken report"` found that the originally-assumed "clean CLI error" didn't exist yet (`CombineReports` did zero JSON validation); fixed, and the scenario now asserts a non-zero exit, an actionable error message, and that no report file is produced at all. Verified against a regression: reverting the fix locally makes this scenario fail.
+- **Go-level "golden file" test** (Phase 2, cheaper than full E2E) — `golden_file_integration_test.go` runs `CombineReports` → `filterEPSS` → `filterExploit` together against the real `test/data/default/results.json` fixture and asserts on the resulting files directly, no browser required.
 
 ## 7. Prioritised roadmap
 
@@ -143,9 +142,11 @@ Two of the four P0 risks (dedup collision, severity case-sensitivity) are delibe
 
 Two of the three P1 risks were real bugs and are now fixed (`generateReportName`, and `extractCVEsFromJSON` from Phase 0). The Operator CRD fallback chain had no bug, just no coverage — now covered. One P1 risk (EPSS/exploit case-sensitive matching) is carried forward below rather than fixed, since normalising it is a behaviour change, not a clear bug.
 
-### Phase 2 — robustness, lower blast radius (do next)
-9. Go tests for `internal/epss/downloader.go` and `internal/exploit/downloader.go` against an `httptest.Server`.
-10. React Testing Library coverage for `Vulnerabilities.tsx` interaction behaviour (dedup toggle, column visibility, search). Requires adding `@testing-library/react`.
-11. The Go-level golden-file integration test described in §6.
-12. A deliberately malformed/truncated `--from` file E2E scenario, asserting a clean CLI error rather than a broken report.
-13. Decide on and test case/whitespace normalisation for the EPSS/exploit CVE-ID join (`enrichWithEPSSCores`/`enrichWithExploits`, utils/index.tsx:42, :54) — carried forward from Phase 1 (§3).
+### Phase 2 — robustness, lower blast radius — ✅ COMPLETE
+9. ✅ Go tests for `internal/epss/downloader.go` and `internal/exploit/downloader.go` against an `httptest.Server`. Required turning `epssURL`/`cisaURL` into package-level `var`s as a test seam (mirroring `internal/trivy/runner.go`'s existing pattern).
+10. ✅ React Testing Library coverage for `Vulnerabilities.tsx` interaction behaviour (dedup toggle, column visibility, search). Added `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/user-event`.
+11. ✅ The Go-level golden-file integration test described in §6.
+12. ✅ The malformed/truncated `--from` file E2E scenario — found and fixed a real bug along the way: the roadmap had assumed the CLI already produced "a clean error" here; it didn't (`CombineReports` did zero JSON validation, and the failure mode was actually a blank page from a JS syntax error, not a CLI error at all). See `bugs.md`.
+13. ✅ Decided EPSS/exploit CVE-ID matching: left case-sensitive deliberately, with a test documenting why (both sources are canonical, always-uppercase feeds — this isn't a gap, it's correct behaviour for the actual input domain).
+
+**All three phases of this roadmap are now complete.** New findings — a new input shape, a new flag, a dependency bump, anything that changes what the tool decides is "correct" — get added here as they're found, per the standing instruction to keep this document current; this isn't a one-time audit.

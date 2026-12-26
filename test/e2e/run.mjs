@@ -64,6 +64,9 @@ writeFileSync(
     'cve,epss,percentile\n' +
     'CVE-2022-1996,0.0431,0.70000\n',
 );
+const malformedFromFile = path.join(workDir, 'malformed.json');
+writeFileSync(malformedFromFile, '{"this is": "not valid json, truncated');
+
 writeFileSync(
   path.join(workDir, 'known_exploited_vulnerabilities.json'),
   JSON.stringify({
@@ -171,6 +174,18 @@ const scenarios = [
     menuCategory: 'Vulnerabilities',
     expectedMenuCount: 398,
   },
+  {
+    // CombineReports used to be a plain byte join with no JSON validation:
+    // malformed input got spliced straight into the report's inline
+    // <script> as a literal (not JSON.parse'd), producing a hard JS syntax
+    // error that breaks the entire bundle -- a blank page with nothing in
+    // the UI explaining why. Fixed to validate and fail the CLI instead
+    // (see bugs.md). This scenario is a negative path: no report should be
+    // produced at all.
+    name: 'malformed --from file fails the CLI instead of producing a broken report',
+    args: ['generate', '--from', malformedFromFile],
+    expectCliFailure: 'does not contain valid JSON',
+  },
 ];
 
 // --- 3. Run each scenario in a real browser ---------------------------------
@@ -184,6 +199,30 @@ for (const scenario of scenarios) {
   const errors = [];
 
   try {
+    if (scenario.expectCliFailure) {
+      let cliError = null;
+      try {
+        execFileSync(binPath, [...scenario.args, '--output', outFile], { cwd: repoRoot, stdio: 'pipe' });
+      } catch (err) {
+        cliError = err;
+      }
+      if (!cliError) {
+        throw new Error('expected the CLI to exit non-zero, but it succeeded');
+      }
+      // main.go prints CLI errors to stdout (fmt.Printf), not stderr.
+      const output = (cliError.stdout?.toString() ?? '') + (cliError.stderr?.toString() ?? '');
+      if (!output.includes(scenario.expectCliFailure)) {
+        throw new Error(`expected CLI output to contain ${JSON.stringify(scenario.expectCliFailure)}, got: ${output}`);
+      }
+      if (existsSync(outFile)) {
+        throw new Error(`expected no report file to be produced, but found ${outFile}`);
+      }
+
+      results.push({ name: scenario.name, ok: true });
+      console.log(`✓ ${scenario.name}`);
+      continue;
+    }
+
     execFileSync(binPath, [...scenario.args, '--output', outFile], { cwd: repoRoot, stdio: 'pipe' });
 
     // generateReportName appends a timestamp on collision; be defensive.
