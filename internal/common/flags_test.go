@@ -8,9 +8,10 @@ import (
 )
 
 func TestRetrievePluginFlagsAndCommand(t *testing.T) {
-	// Get the system temporary directory and expected report path
+	// Get the system temporary directory and expected report path. PID-
+	// suffixed per issue #220 (see GetScan2htmlTempReportPath).
 	tempDir := os.TempDir()
-	expectedTempReportPath := filepath.Join(tempDir, "scan2html-temp-report.json")
+	expectedTempReportPath := filepath.Join(tempDir, scan2htmlTempReportFileName(os.Getpid()))
 
 	tests := []struct {
 		name         string
