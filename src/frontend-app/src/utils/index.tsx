@@ -268,10 +268,20 @@ export function localeCompare(argument1: any, argument2: any) {
 }
 
 export function numberCompare(argument1: any, argument2: any) {
-  if (argument1 > argument2) {
+  // undefined/null (no score) is treated as -Infinity rather than "equal to
+  // everything": `undefined > 5` and `undefined < 5` are both false in JS, so
+  // the previous version returned 0 for any comparison involving a missing
+  // value, which antd's sorter reads as "equal" -- scored and unscored rows
+  // then interleave instead of unscored rows consistently landing at one
+  // end. Treating missing as the lowest possible value means descending
+  // sort puts real scores first (highest to lowest) with unscored rows
+  // trailing, matching the reported expectation.
+  const a = argument1 === undefined || argument1 === null ? -Infinity : argument1;
+  const b = argument2 === undefined || argument2 === null ? -Infinity : argument2;
+  if (a > b) {
       return 1;
-  } 
-  return argument1 < argument2 ? -1 : 0;
+  }
+  return a < b ? -1 : 0;
 }
 
 function mapSeverityToNumber(severity: string) {

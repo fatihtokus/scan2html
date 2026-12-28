@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { filterDropdown, getVulnerabilities, removeDuplicateResults } from "./index";
+import { filterDropdown, getVulnerabilities, numberCompare, removeDuplicateResults } from "./index";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../../../");
@@ -359,5 +359,54 @@ describe("filterDropdown", () => {
   it("coerces a non-string row value (e.g. a number) before matching", () => {
     expect(filterDropdown(9.8, "9.8")).toBe(true);
     expect(filterDropdown(9.8, "7.1")).toBe(false);
+  });
+});
+
+describe("numberCompare", () => {
+  // Used by the EPSS Score %, NVD V2Score, and NVD V3Score column sorters.
+  // Issue #203/#219: `undefined > 5` and `undefined < 5` are both false in
+  // JS, so a missing score used to compare as "equal" to every defined
+  // score instead of consistently sorting to one end -- descending sort
+  // interleaved real scores with unscored rows instead of putting the
+  // highest scores first.
+  it("orders two defined numbers normally", () => {
+    expect(numberCompare(1, 2)).toBe(-1);
+    expect(numberCompare(2, 1)).toBe(1);
+    expect(numberCompare(5, 5)).toBe(0);
+  });
+
+  it("treats a missing value (undefined) as lower than any defined number", () => {
+    expect(numberCompare(undefined, 17.04)).toBe(-1);
+    expect(numberCompare(17.04, undefined)).toBe(1);
+  });
+
+  it("treats a missing value (null) the same as undefined", () => {
+    expect(numberCompare(null, 17.04)).toBe(-1);
+    expect(numberCompare(17.04, null)).toBe(1);
+  });
+
+  it("two missing values compare as equal", () => {
+    expect(numberCompare(undefined, undefined)).toBe(0);
+    expect(numberCompare(null, undefined)).toBe(0);
+  });
+
+  it("sorting a mixed list of rows puts missing-score rows at one consistent end", () => {
+    // Mirrors real usage: Vulnerabilities.tsx sorts an array of row objects
+    // (never undefined themselves) by a property that may be undefined --
+    // not an array containing raw `undefined` elements. That distinction
+    // matters because Array.prototype.sort has a spec quirk where literal
+    // `undefined` *array elements* always move to the end automatically
+    // without the comparator even being called, which would make this test
+    // pass regardless of numberCompare's own logic.
+    const rows = [{ score: 17.04 }, { score: undefined }, { score: 3.2 }, { score: undefined }, { score: 42.1 }];
+
+    const ascending = [...rows].sort((a, b) => numberCompare(a.score, b.score)).map((r) => r.score);
+    expect(ascending).toEqual([undefined, undefined, 3.2, 17.04, 42.1]);
+
+    // antd's Table negates the ascending comparator for descending order,
+    // so descending puts the highest real scores first with missing values
+    // trailing -- matching the behaviour reported in #203.
+    const descending = [...rows].sort((a, b) => -numberCompare(a.score, b.score)).map((r) => r.score);
+    expect(descending).toEqual([42.1, 17.04, 3.2, undefined, undefined]);
   });
 });
