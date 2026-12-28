@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   check-version:
-    uses: fatihtokus/scan2html/.github/workflows/check-release-candidate-version.yml@release-candidate
+    uses: ./.github/workflows/check-release-candidate-version.yml
   build-front-end:
     name: "Build front-end application"
     runs-on: ubuntu-latest
@@ -93,6 +93,6 @@ jobs:
     needs:
       - check-version
       - build-front-end
-    uses: fatihtokus/scan2html/.github/workflows/release-go.yml@main
+    uses: ./.github/workflows/release-go.yml
     with:
       next-version: '${{ needs.check-version.outputs.next-version }}'
