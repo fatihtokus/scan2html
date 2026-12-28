@@ -13,13 +13,21 @@ import (
 
 // prepareEpssData downloads the EPSS dataset, saves it as a temporary file,
 // decompresses it, adds backticks at the start and end, and returns the final file path.
+//
+// The temporary variant suffixes its local filenames with the current PID:
+// two scan2html processes running concurrently on the same machine (e.g. two
+// Jenkins jobs on the same agent) would otherwise both write to the exact
+// same os.TempDir() path and could clobber each other's in-progress file
+// (issue #220). The caching variant deliberately keeps the plain, unsuffixed
+// name -- it's meant to be a stable, shared location that persists across
+// runs and that GetCachedEPSSDataFile looks up by that fixed name.
 func PrepareEpssDataTemporarily() (string, error) {
-	return prepareEpssData(os.TempDir())
+	return prepareEpssData(os.TempDir(), fmt.Sprintf("-%d", os.Getpid()))
 }
 
 func PrepareEpssDataForCaching() (string, error) {
 	pathToPluginDir, _ := common.GetPathToPluginDir()
-	return prepareEpssData(pathToPluginDir)
+	return prepareEpssData(pathToPluginDir, "")
 }
 
 // epssURL is a var, not a const, so tests can point it at an httptest.Server
@@ -27,15 +35,16 @@ func PrepareEpssDataForCaching() (string, error) {
 // internal/trivy/runner.go).
 var epssURL = "https://epss.empiricalsecurity.com"
 
-func prepareEpssData(basePath string) (string, error) {
-	const (
-		epssGZFileName = "epss_scores-current.csv.gz"
-		epssFileName   = "epss_scores-current.csv"
-	)
+func prepareEpssData(basePath string, localSuffix string) (string, error) {
+	// epssGZFileName is also the canonical remote filename (used below to
+	// build the download URL) -- localSuffix must only affect where the
+	// file is saved locally, never what's requested from the real EPSS
+	// endpoint.
+	const epssGZFileName = "epss_scores-current.csv.gz"
 
 	// Define paths for the compressed and uncompressed files
-	tmpEpssGZFilepath := filepath.Join(basePath, epssGZFileName)
-	tmpEpssFilepath := filepath.Join(basePath, epssFileName)
+	tmpEpssGZFilepath := filepath.Join(basePath, fmt.Sprintf("epss_scores-current%s.csv.gz", localSuffix))
+	tmpEpssFilepath := filepath.Join(basePath, fmt.Sprintf("epss_scores-current%s.csv", localSuffix))
 	epssDownloadUrl := fmt.Sprintf("%s/%s", epssURL, epssGZFileName)
 	logger.Logger.Infof("Downloading EPSS Scores from: %s\n", epssDownloadUrl)
 

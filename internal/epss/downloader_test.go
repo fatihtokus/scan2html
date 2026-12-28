@@ -3,6 +3,7 @@ package epss
 import (
 	"bytes"
 	"compress/gzip"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -143,12 +144,12 @@ func TestPrepareEpssDataTemporarily(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PrepareEpssDataTemporarily() returned error: %v", err)
 	}
-	// PrepareEpssDataTemporarily writes both files to a fixed name in
-	// os.TempDir() and only the .csv path is returned/cleaned up by callers
-	// (see handleEPSS in internal/report/generator.go) -- the .gz is left
-	// behind by design today, so this test cleans up both itself.
+	// PrepareEpssDataTemporarily writes both files to a PID-suffixed name in
+	// os.TempDir() (issue #220) and only the .csv path is returned/cleaned
+	// up by callers (see handleEPSS in internal/report/generator.go) -- the
+	// .gz is left behind by design today, so this test cleans up both itself.
 	defer os.Remove(path)
-	defer os.Remove(filepath.Join(os.TempDir(), "epss_scores-current.csv.gz"))
+	defer os.Remove(filepath.Join(os.TempDir(), fmt.Sprintf("epss_scores-current-%d.csv.gz", os.Getpid())))
 
 	got, err := os.ReadFile(path)
 	if err != nil {

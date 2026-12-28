@@ -51,6 +51,11 @@
   Fixed by resolving `trivy.exe` explicitly on Windows (via a new `trivyExecutableName` helper) instead of a bare `trivy`, collapsing the lookup to one unambiguous attempt. No change on other platforms.
   Covered by `TestTrivyExecutableName` in `internal/trivy/runner_test.go` (windows/darwin/linux). Verified the fix cross-compiles for Windows (`GOOS=windows GOARCH=amd64 go build`); the actual EDR-detection outcome can't be verified without a Windows sandbox, so this should be confirmed by the original reporter once released.
 
+- **Parallel scans on the same machine clobbered each other's shared temp file** ([#220](https://github.com/fatihtokus/scan2html/issues/220)) (`internal/common/common.go`, `internal/epss/downloader.go`, `internal/exploit/downloader.go`)
+  `GetScan2htmlTempReportPath`, `GetFilteredEPSSDataFile`, `GetFilteredExploitDataFile`, and the "temporarily" variants of the EPSS/exploit downloaders all wrote to a single hardcoded filename in `os.TempDir()` (e.g. `scan2html-temp-report.json`). Two scan2html processes running at the same time on one machine (e.g. two Jenkins jobs on the same agent) raced on that exact path, so one process's in-progress temp file could be overwritten or deleted mid-scan by the other, producing a truncated/missing report or a crash.
+  Fixed by suffixing each of these local-only filenames with `os.Getpid()` — constant for the lifetime of one process, distinct across concurrently running processes. The cached variants (`GetCachedEPSSDataFile`, `GetCachedExploitDataFile`, `PrepareEpssDataForCaching`, `PrepareExploitDataForCaching`) intentionally keep their plain, unsuffixed names since they're meant to be a stable shared location across runs. The EPSS/exploit downloaders' remote download URLs also stay canonical/unsuffixed — only the local save path changed.
+  Covered by `TestTempFileNamesAreUniquePerPID` in `internal/common/common_test.go` (confirms all three naming helpers produce distinct output for distinct PIDs), plus updated expectations in `TestGetScan2htmlTempReportPath`, `TestRetrievePluginFlagsAndCommand` (`internal/common/flags_test.go`), `TestPrepareEpssDataTemporarily`, and `TestPrepareExploitDataTemporarily`/`_HTTPError`.
+
 ## Open
 
 _None currently._
