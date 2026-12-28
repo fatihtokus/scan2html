@@ -8,13 +8,14 @@ on:
         description: Next version
         type: string
 
-#permissions:
-#  contents: read this doesn't work on master
+permissions:
+  contents: read
 
 jobs:
   release-go:
-#    permissions:
-#      contents: write  # for goreleaser/goreleaser-action to create a GitHub release this doesn't work on master
+    permissions:
+      contents: write  # for goreleaser/goreleaser-action to create a GitHub release
+      id-token: write  # for cosign keyless signing (sign-blob --oidc-issuer=...) in goreleaser.yaml's `signs` block
     name: Release go
     runs-on: ubuntu-latest
     if: ${{ inputs.next-version != '' }}
