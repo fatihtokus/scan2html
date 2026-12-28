@@ -41,6 +41,11 @@
   Fixed by validating each file's content with `encoding/json.Valid` before joining; a non-empty file that isn't valid JSON now fails the CLI immediately with `file <name> does not contain valid JSON` and produces no report at all. An empty file is still treated as a deliberate "no data" placeholder, not malformed input, so that case is unaffected.
   Covered by a new case in `TestCombineReports` (`internal/report/generator_test.go`) and by `test/e2e/run.mjs`'s `"malformed --from file fails the CLI instead of producing a broken report"` scenario, which was verified to actually fail before the fix (reverted the fix locally and confirmed the scenario catches the regression) before being confirmed green after it.
 
+- **EPSS Score % / CVSS score column sorting treated a missing score as equal to any real score** ([#203](https://github.com/fatihtokus/scan2html/issues/203), re-filed as [#219](https://github.com/fatihtokus/scan2html/issues/219)) (`src/frontend-app/src/utils/index.tsx`, function `numberCompare`)
+  `argument1 > argument2` and `argument1 < argument2` are both `false` in JS when one side is `undefined`, so `numberCompare` returned `0` ("equal") whenever a row's score was missing. Descending sort then interleaved real scores (e.g. 17.04) with unscored rows instead of putting the highest scores first — exactly as reported in #203.
+  Fixed by treating `undefined`/`null` as `-Infinity` before comparing, so missing scores consistently sort to one end (last in descending order, matching the reported expectation) rather than comparing as equal to a defined value.
+  Covered by `describe("numberCompare", ...)` in `src/frontend-app/src/utils/index.test.ts`, including a case that sorts an array of row objects (not raw numbers) both ascending and descending to match how `Vulnerabilities.tsx` actually uses it — `Array.prototype.sort` has a spec quirk where literal `undefined` *array elements* always move to the end automatically without the comparator being called, which would have made a naive test pass regardless of `numberCompare`'s own logic.
+
 ## Open
 
 _None currently._

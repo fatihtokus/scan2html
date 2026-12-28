@@ -2,7 +2,9 @@
 
 A prioritised map of what's tested, what isn't, and what's worth testing next — ranked by how likely a gap is to make the tool silently report the *wrong* thing about a scan, rather than by how it affects coverage percentage. This is a living document: updated whenever a roadmap item is completed or new critical logic is added, not just written once.
 
-At a glance: Phases 0, 1, **and 2 are all complete** (6 bugs found and fixed total, 56 frontend tests, 9 E2E scenarios, 11 Go test functions/files). 2 P0 risks remain **open by design** — real product-behaviour questions, not bugs, now pinned by regression tests rather than fixed silently. One further risk (EPSS/exploit CVE-ID casing) was reviewed and deliberately left unchanged — see §3. Nothing is currently queued; new items get added here as new critical logic or gaps are found, per the standing instruction to keep this document current.
+At a glance: Phases 0, 1, **and 2 are all complete** (7 bugs found and fixed total, 61 frontend tests, 9 E2E scenarios, 11 Go test functions/files). 2 P0 risks remain **open by design** — real product-behaviour questions, not bugs, now pinned by regression tests rather than fixed silently. One further risk (EPSS/exploit CVE-ID casing) was reviewed and deliberately left unchanged — see §3. Nothing is currently queued; new items get added here as new critical logic or gaps are found, per the standing instruction to keep this document current.
+
+**Post-roadmap addition**: cross-referencing the repo's open GitHub issues against the current code surfaced a real, unrelated bug — `numberCompare`'s handling of missing EPSS/CVSS scores (issue #203/#219) — fixed and tested (`internal/report/generator.go` wasn't involved; this one's entirely in `utils/index.tsx`). See `bugs.md`.
 
 ## 1. Existing coverage
 
@@ -18,7 +20,7 @@ The Go backend is reasonably tested at the unit level. The frontend has none. Th
 | `internal/trivy` | `runner_test.go` | `GenerateJsonReport` against a mock `trivy` binary — exit codes, missing output. |
 | `internal/epss` | `downloader_test.go` | `decompressFile` (incl. non-gzip input), `DownloadFile` (incl. non-200 status) via `httptest.Server`, `AddBackticksToFile`, and the full `PrepareEpssDataTemporarily` pipeline end-to-end (added Phase 2; `epssURL` is now a var, not a const, as a test seam). |
 | `internal/exploit` | `downloader_test.go` | The full `PrepareExploitDataTemporarily` pipeline via `httptest.Server`, incl. an HTTP-error case (added Phase 2; `cisaURL` is now a var as a test seam). |
-| `src/frontend-app` | `utils/index.test.ts`, `types/index.test.ts`, `components/shared/SeverityTag.test.ts`, `components/trivy-report/Vulnerabilities.test.tsx` | Vitest + React Testing Library. 56 tests covering format dispatch (all 6 input shapes), CVSS max-picking, EPSS/exploit enrichment, dedup collision behaviour, `SummaryByCriticalities` severity bucketing, `isRBACAssessment`, `isASeverity`/`isNegligible`, the Operator CRD label-fallback chain, the `filterDropdown` search predicate, and (Phase 2) component-level dedup toggle / column visibility behaviour. |
+| `src/frontend-app` | `utils/index.test.ts`, `types/index.test.ts`, `components/shared/SeverityTag.test.ts`, `components/trivy-report/Vulnerabilities.test.tsx` | Vitest + React Testing Library. 61 tests covering format dispatch (all 6 input shapes), CVSS max-picking, EPSS/exploit enrichment, dedup collision behaviour, `SummaryByCriticalities` severity bucketing, `isRBACAssessment`, `isASeverity`/`isNegligible`, the Operator CRD label-fallback chain, the `filterDropdown` search predicate, `numberCompare`'s missing-value handling (#203/#219), and (Phase 2) component-level dedup toggle / column visibility behaviour. |
 | `test/e2e` | `run.mjs` | 9 scenarios (was 6), real browser, CI-gated on every PR and release. Added EPSS/exploit-correlation, multi-file `--from`, and malformed-input scenarios across this session. |
 
 ## 2. Critical business logic
