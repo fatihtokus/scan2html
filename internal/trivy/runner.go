@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"scan2html/internal/logger"
+	"runtime"
 	"scan2html/internal/common"
+	"scan2html/internal/logger"
 	"strings"
 )
 
@@ -36,12 +37,30 @@ func GenerateJsonReport(trivyFlags []string) (int, error) {
 	return exitCode, nil
 }
 
-var findTrivyInstallation = func() string {
-	if err := validateTrivyInstallation("./trivy"); err == nil {
-		logger.Logger.Infoln("Using ./trivy")
-		return "./trivy"
+// trivyExecutableName returns the name findTrivyInstallation looks up,
+// appending .exe on Windows. Without it, Go's os/exec resolves a bare
+// "trivy" on Windows by sweeping every PATHEXT extension (.com, .exe, .bat,
+// .cmd, .vbs, .vbe, .js, .jse, .wsf, .msc) across every PATH directory
+// looking for a match -- behavior that several EDR products' heuristics
+// flag as a "search-order hijacking" pattern (see issue #195: scan2html.exe
+// was quarantined after being observed probing an unrelated PATH directory
+// for trivy.bat/.cmd/.com/.js/.jse/.vbe/.vbs/.wsf). Pinning the extension
+// collapses that sweep to a single, unambiguous lookup.
+func trivyExecutableName(goos string) string {
+	if goos == "windows" {
+		return "trivy.exe"
 	}
 	return "trivy"
+}
+
+var findTrivyInstallation = func() string {
+	trivyName := trivyExecutableName(runtime.GOOS)
+	localTrivy := "./" + trivyName
+	if err := validateTrivyInstallation(localTrivy); err == nil {
+		logger.Logger.Infoln("Using " + localTrivy)
+		return localTrivy
+	}
+	return trivyName
 }
 
 // ValidateTrivyInstallation ensures that Trivy is installed and accessible.

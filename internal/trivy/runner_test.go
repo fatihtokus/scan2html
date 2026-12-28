@@ -109,3 +109,27 @@ exit 0
 		})
 	}
 }
+
+// TestTrivyExecutableName covers the fix for issue #195: a bare "trivy" (no
+// extension) makes Go's os/exec sweep every PATHEXT extension across every
+// PATH directory on Windows looking for a match, which several EDR products
+// flagged as search-order-hijacking behavior. Pinning ".exe" on Windows
+// collapses that to a single lookup; other platforms are unaffected.
+func TestTrivyExecutableName(t *testing.T) {
+	tests := []struct {
+		goos string
+		want string
+	}{
+		{"windows", "trivy.exe"},
+		{"darwin", "trivy"},
+		{"linux", "trivy"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.goos, func(t *testing.T) {
+			if got := trivyExecutableName(tt.goos); got != tt.want {
+				t.Errorf("trivyExecutableName(%q) = %q, want %q", tt.goos, got, tt.want)
+			}
+		})
+	}
+}

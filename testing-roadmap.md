@@ -2,7 +2,14 @@
 
 A prioritised map of what's tested, what isn't, and what's worth testing next — ranked by how likely a gap is to make the tool silently report the *wrong* thing about a scan, rather than by how it affects coverage percentage. This is a living document: updated whenever a roadmap item is completed or new critical logic is added, not just written once.
 
-At a glance: Phases 0, 1, **and 2 are all complete** (6 bugs found and fixed total, 56 frontend tests, 9 E2E scenarios, 11 Go test functions/files). 2 P0 risks remain **open by design** — real product-behaviour questions, not bugs, now pinned by regression tests rather than fixed silently. One further risk (EPSS/exploit CVE-ID casing) was reviewed and deliberately left unchanged — see §3. Nothing is currently queued; new items get added here as new critical logic or gaps are found, per the standing instruction to keep this document current.
+At a glance: Phases 0, 1, **and 2 are all complete** (9 bugs found and fixed total, 61 frontend tests, 9 E2E scenarios, 12 Go test functions/files). 2 P0 risks remain **open by design** — real product-behaviour questions, not bugs, now pinned by regression tests rather than fixed silently. One further risk (EPSS/exploit CVE-ID casing) was reviewed and deliberately left unchanged — see §3. Nothing is currently queued; new items get added here as new critical logic or gaps are found, per the standing instruction to keep this document current.
+
+**Post-roadmap additions**: cross-referencing the repo's open GitHub issues against the current code surfaced three real, unrelated bugs:
+- `numberCompare`'s handling of missing EPSS/CVSS scores (issue #203/#219), entirely in `utils/index.tsx`.
+- `findTrivyInstallation`'s bare `"trivy"` lookup on Windows triggering EDR behavioral heuristics via PATHEXT extension-probing (issue #195), entirely in `internal/trivy/runner.go`. This one has a gap worth naming honestly: the fix is verified to compile and the lookup logic is unit-tested, but whether it actually resolves the EDR false-positive can't be verified without a Windows sandbox running real EDR software — that needs confirmation from the original reporter.
+- Shared temp file paths (`scan2html-temp-report.json` and friends) weren't unique per process, so two concurrent scan2html runs on the same machine could clobber each other's in-progress file (issue #220), across `internal/common/common.go`, `internal/epss/downloader.go`, and `internal/exploit/downloader.go`.
+
+All three fixed and tested — see `bugs.md`.
 
 ## 1. Existing coverage
 
@@ -11,14 +18,14 @@ The Go backend is reasonably tested at the unit level. The frontend has none. Th
 | Package / area | Test file | What it actually covers |
 |---|---|---|
 | `internal/common` | `flags_test.go` | 14-case table test of `RetrievePluginFlagsAndCommand` — flag parsing, deprecated usage, SPDX rewrite, download-all shortcut. |
-| `internal/common` | `common_test.go` | One path-construction function only. |
+| `internal/common` | `common_test.go` | Path-construction functions, plus `TestTempFileNamesAreUniquePerPID` confirming `scan2htmlTempReportFileName`/`filteredEPSSDataFileName`/`filteredExploitDataFileName` produce distinct output per PID (#220). |
 | `internal/report` | `generator_test.go` | `replaceTextByFile` XSS-escaping; `replaceQuotedLiteral` across backtick/double/single quotes + not-found error; `replaceTextByText` trailing-newline edge cases; `extractCVEsFromJSON`, `CombineReports`, `filterEPSS`, `filterExploit`, `generateReportName` (all added across Phase 0/1). |
 | `internal/report` | `golden_file_integration_test.go` | `CombineReports` → `filterEPSS` → `filterExploit` chained together against the real `test/data/default/results.json` fixture, asserting on the resulting files directly — no browser required (added Phase 2). |
 | `internal/report` | `sanitize_test.go` | `escapeForInlineScript` — the #214 script-breakout fix. |
-| `internal/trivy` | `runner_test.go` | `GenerateJsonReport` against a mock `trivy` binary — exit codes, missing output. |
-| `internal/epss` | `downloader_test.go` | `decompressFile` (incl. non-gzip input), `DownloadFile` (incl. non-200 status) via `httptest.Server`, `AddBackticksToFile`, and the full `PrepareEpssDataTemporarily` pipeline end-to-end (added Phase 2; `epssURL` is now a var, not a const, as a test seam). |
-| `internal/exploit` | `downloader_test.go` | The full `PrepareExploitDataTemporarily` pipeline via `httptest.Server`, incl. an HTTP-error case (added Phase 2; `cisaURL` is now a var as a test seam). |
-| `src/frontend-app` | `utils/index.test.ts`, `types/index.test.ts`, `components/shared/SeverityTag.test.ts`, `components/trivy-report/Vulnerabilities.test.tsx` | Vitest + React Testing Library. 56 tests covering format dispatch (all 6 input shapes), CVSS max-picking, EPSS/exploit enrichment, dedup collision behaviour, `SummaryByCriticalities` severity bucketing, `isRBACAssessment`, `isASeverity`/`isNegligible`, the Operator CRD label-fallback chain, the `filterDropdown` search predicate, and (Phase 2) component-level dedup toggle / column visibility behaviour. |
+| `internal/trivy` | `runner_test.go` | `GenerateJsonReport` against a mock `trivy` binary — exit codes, missing output; `trivyExecutableName`'s per-OS extension selection (#195). |
+| `internal/epss` | `downloader_test.go` | `decompressFile` (incl. non-gzip input), `DownloadFile` (incl. non-200 status) via `httptest.Server`, `AddBackticksToFile`, and the full `PrepareEpssDataTemporarily` pipeline end-to-end, incl. its PID-suffixed local filename (added Phase 2; `epssURL` is now a var, not a const, as a test seam; #220). |
+| `internal/exploit` | `downloader_test.go` | The full `PrepareExploitDataTemporarily` pipeline via `httptest.Server`, incl. an HTTP-error case and its PID-suffixed local filename (added Phase 2; `cisaURL` is now a var as a test seam; #220). |
+| `src/frontend-app` | `utils/index.test.ts`, `types/index.test.ts`, `components/shared/SeverityTag.test.ts`, `components/trivy-report/Vulnerabilities.test.tsx` | Vitest + React Testing Library. 61 tests covering format dispatch (all 6 input shapes), CVSS max-picking, EPSS/exploit enrichment, dedup collision behaviour, `SummaryByCriticalities` severity bucketing, `isRBACAssessment`, `isASeverity`/`isNegligible`, the Operator CRD label-fallback chain, the `filterDropdown` search predicate, `numberCompare`'s missing-value handling (#203/#219), and (Phase 2) component-level dedup toggle / column visibility behaviour. |
 | `test/e2e` | `run.mjs` | 9 scenarios (was 6), real browser, CI-gated on every PR and release. Added EPSS/exploit-correlation, multi-file `--from`, and malformed-input scenarios across this session. |
 
 ## 2. Critical business logic
