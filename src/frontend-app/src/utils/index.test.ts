@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { getVulnerabilities, removeDuplicateResults } from "./index";
+import { filterDropdown, getVulnerabilities, removeDuplicateResults } from "./index";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../../../");
@@ -333,5 +333,31 @@ describe("removeDuplicateResults", () => {
     // documented here rather than assumed.
     const got = removeDuplicateResults(results);
     expect(got).toHaveLength(1);
+  });
+});
+
+describe("filterDropdown", () => {
+  // The predicate behind every column's search box (Vulnerabilities.tsx's
+  // getColumnSearchProps -> onFilter). Tested directly here rather than by
+  // driving antd's real filter-dropdown UI in a component test -- that was
+  // tried and proved flaky under CI's jsdom+antd rendering (see
+  // Vulnerabilities.test.tsx and testing-roadmap.md §5).
+  it("matches a case-insensitive substring", () => {
+    expect(filterDropdown("log4j-core", "log4j")).toBe(true);
+    expect(filterDropdown("log4j-core", "LOG4J")).toBe(true);
+    expect(filterDropdown("log4j-core", "4J-cor")).toBe(true);
+  });
+
+  it("does not match when the substring is absent", () => {
+    expect(filterDropdown("jackson-databind", "log4j")).toBe(false);
+  });
+
+  it("returns false for an undefined row value rather than throwing", () => {
+    expect(filterDropdown(undefined, "anything")).toBe(false);
+  });
+
+  it("coerces a non-string row value (e.g. a number) before matching", () => {
+    expect(filterDropdown(9.8, "9.8")).toBe(true);
+    expect(filterDropdown(9.8, "7.1")).toBe(false);
   });
 });
