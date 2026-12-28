@@ -8,8 +8,7 @@ on:
       - "release-candidate/plugin.yaml"
 
 permissions:
-  contents: write # For report_template.html creation
-  id-token: write # For cosign
+  contents: read
 
 jobs:
   check-version:
@@ -17,8 +16,6 @@ jobs:
   build-front-end:
     name: "Build front-end application"
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     needs: check-version
     if: ${{ needs.check-version.outputs.next-version != '' }}
     env:
@@ -93,6 +90,9 @@ jobs:
     needs:
       - check-version
       - build-front-end
+    permissions:
+      contents: write  # for goreleaser/goreleaser-action to create a GitHub release
+      id-token: write  # for cosign keyless signing in release-go.yml
     uses: ./.github/workflows/release-go.yml
     with:
       next-version: '${{ needs.check-version.outputs.next-version }}'

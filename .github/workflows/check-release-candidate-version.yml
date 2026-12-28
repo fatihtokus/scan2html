@@ -17,8 +17,6 @@ jobs:
   check-version:
     name: 'Check release candidate version'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     outputs:
       next_version: ${{ steps.next-version.outputs.next_version }}
     steps:
