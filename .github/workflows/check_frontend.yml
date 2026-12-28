@@ -38,6 +38,10 @@ jobs:
           cd src/frontend-app/
           npm run build
 
+      - name: Unit tests (Vitest)
+        working-directory: src/frontend-app
+        run: npm test
+
       # - name: Prettier
       #   working-directory: src/frontend-app
       #   run: |
@@ -47,9 +51,28 @@ jobs:
       #   working-directory: ./frontend
       #   run: |
       #     npx eslint src
-  
-      - name: End-to-end tests
-        working-directory: .
+
+      - name: Set up Go
+        uses: actions/setup-go@19bb51245e9c80abacb2e91cc42b33fa478b8639 # v4.2.1
+        with:
+          go-version-file: go.mod
+
+      - name: Install E2E test dependencies
+        working-directory: test/e2e
         run: |
-           ls
-   
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        env:
+          SKIP_FRONTEND_BUILD: "1"
+        run: node test/e2e/run.mjs
+
+      - name: Upload E2E screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-screenshots
+          path: test/e2e/artifacts
+          if-no-files-found: ignore
+

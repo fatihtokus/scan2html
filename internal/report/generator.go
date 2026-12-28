@@ -34,6 +34,7 @@ func GenerateHtmlReport(pluginFlags common.Flags, version string) error {
 	_, withExploits := pluginFlags["--with-exploits"]
 	_, withCachedExploits := pluginFlags["--with-cached-exploits"]
 	reportTitle := pluginFlags["--report-title"]
+	_, darkMode := pluginFlags["--dark-mode"]
 	// Log input parameters for clarity
 	logger.Logger.Infof("Base Directory: %s\n", baseDir)
 	logger.Logger.Infof("With EPSS: %t\n", withEpss || withCachedEpss)
@@ -56,10 +57,28 @@ func GenerateHtmlReport(pluginFlags common.Flags, version string) error {
 	}
 
 	// Replace placeholders with actual content in the report file
-	err = replaceTextByText(reportName, "{REPORT_TITLE:\"Temp Trivy Report\"}", fmt.Sprintf("{REPORT_TITLE:'%s'}", reportTitle))
+	titleJSON, err := json.Marshal(reportTitle)
+	if err != nil {
+		return fmt.Errorf("failed to encode report title: %v", err)
+	}
+	err = replaceQuotedLiteral(reportName, "REPORT_TITLE:", "Temp Trivy Report", "", string(titleJSON))
 	if err != nil {
 		return fmt.Errorf("failed to replace report title in %s: %v", reportName, err)
 	}
+
+	defaultTheme := "light"
+	if darkMode {
+		defaultTheme = "dark"
+	}
+	themeJSON, err := json.Marshal(defaultTheme)
+	if err != nil {
+		return fmt.Errorf("failed to encode default theme: %v", err)
+	}
+	err = replaceQuotedLiteral(reportName, "DEFAULT_THEME:", "light", "}", string(themeJSON))
+	if err != nil {
+		return fmt.Errorf("failed to replace default theme in %s: %v", reportName, err)
+	}
+
 	err = replaceTextByFile(reportName, "{TEMP_RESULTS:0}", common.GetScan2htmlTempReportPath())
 	if err != nil {
 		return fmt.Errorf("failed to replace temp results in %s: %v", reportName, err)
@@ -161,7 +180,7 @@ func filterEPSS(epssDataFile string) error {
 		if strings.HasPrefix(line, "#") {
 			// Write the comment line as a single CSV field
 			// Flush any pending CSV writes before writing raw text
-			 writer.Flush()
+			writer.Flush()
 
 			// Write the comment header line as a raw string first
 			if _, err := outputFile.WriteString(line + "\n"); err != nil {
@@ -216,7 +235,14 @@ func filterEPSS(epssDataFile string) error {
 	return nil
 }
 
-// extractCVEsFromJSON extracts CVEs using the known pattern: "VulnerabilityID": "CVE-2020-13949"
+// extractCVEsFromJSON extracts CVE IDs following the "VulnerabilityID" JSON key,
+// e.g. "VulnerabilityID": "CVE-2020-13949". Whitespace between the key, the
+// colon, and the opening quote is tolerated rather than hardcoded as a single
+// space: a byte-exact '"VulnerabilityID": "' match would silently find
+// nothing -- with no error -- against otherwise-valid JSON that isn't
+// formatted with that exact spacing (e.g. compact/minified JSON produced by
+// json.Marshal or `jq -c`), and this CVE set is what both EPSS and exploit
+// correlation depend on.
 func extractCVEsFromJSON(filename string) (map[string]bool, error) {
 	content, err := os.ReadFile(filename)
 	if err != nil {
@@ -224,34 +250,44 @@ func extractCVEsFromJSON(filename string) (map[string]bool, error) {
 	}
 
 	cveSet := make(map[string]bool)
-	pattern := []byte(`"VulnerabilityID": "`)
-	patternLen := len(pattern)
+	keyPattern := []byte(`"VulnerabilityID"`)
 
 	contentLen := len(content)
 	i := 0
 
 	for i < contentLen {
-		// Find the pattern
-		pos := bytes.Index(content[i:], pattern)
+		// Find the key
+		pos := bytes.Index(content[i:], keyPattern)
 		if pos == -1 {
 			break
 		}
 
-		patternStart := i + pos + patternLen
+		cursor := i + pos + len(keyPattern)
+
+		// Skip to the colon, tolerating whitespace around it
+		cursor = skipJSONWhitespace(content, cursor)
+		if cursor >= contentLen || content[cursor] != ':' {
+			i = cursor
+			continue
+		}
+		cursor++
+		cursor = skipJSONWhitespace(content, cursor)
+		if cursor >= contentLen || content[cursor] != '"' {
+			i = cursor
+			continue
+		}
+		cursor++
 
 		// Find the closing quote
-		quoteEnd := bytes.IndexByte(content[patternStart:], '"')
+		quoteEnd := bytes.IndexByte(content[cursor:], '"')
 		if quoteEnd == -1 {
 			break
 		}
 
-		cveEnd := patternStart + quoteEnd
-		if cveEnd > contentLen {
-			break
-		}
+		cveEnd := cursor + quoteEnd
 
 		// Extract the CVE
-		potentialCVE := string(content[patternStart:cveEnd])
+		potentialCVE := string(content[cursor:cveEnd])
 		if strings.HasPrefix(potentialCVE, "CVE-") {
 			cveSet[potentialCVE] = true
 		}
@@ -262,6 +298,18 @@ func extractCVEsFromJSON(filename string) (map[string]bool, error) {
 	logger.Logger.Infof("Found %d unique CVEs in JSON file", len(cveSet))
 
 	return cveSet, nil
+}
+
+func skipJSONWhitespace(content []byte, i int) int {
+	for i < len(content) {
+		switch content[i] {
+		case ' ', '\t', '\n', '\r':
+			i++
+		default:
+			return i
+		}
+	}
+	return i
 }
 
 func handleExploit(withCachedExploits bool, withExploits bool, reportName string) (bool, error) {
@@ -384,7 +432,31 @@ func replaceTextByFile(inputFile, searchText, replaceFile string) error {
 	if err != nil {
 		return fmt.Errorf("could not read file %s: %v", replaceFile, err)
 	}
-	return replaceTextByText(inputFile, searchText, string(replaceContent))
+	return replaceTextByText(inputFile, searchText, escapeForInlineScript(string(replaceContent)))
+}
+
+// replaceQuotedLiteral replaces `prefix<quote>value<quote>suffix` with
+// `prefix<replacement>suffix`, auto-detecting which quote character (`, ", or ')
+// the frontend bundle's minifier used for this string literal. That choice is a
+// minifier/bundler implementation detail we don't control (e.g. it silently
+// flipped from backtick to double-quote when a Vite major-version bump changed
+// bundlers) and replaceTextByText does not report an error when its search text
+// isn't found, so hardcoding one quote style here previously made this
+// substitution silently no-op instead of failing when the minifier's choice
+// changed, leaving the placeholder's default value in the shipped report.
+func replaceQuotedLiteral(reportName, prefix, value, suffix, replacement string) error {
+	content, err := os.ReadFile(reportName)
+	if err != nil {
+		return fmt.Errorf("could not read file %s: %v", reportName, err)
+	}
+	text := string(content)
+	for _, quote := range []string{"`", `"`, "'"} {
+		search := prefix + quote + value + quote + suffix
+		if strings.Contains(text, search) {
+			return replaceTextByText(reportName, search, prefix+replacement+suffix)
+		}
+	}
+	return fmt.Errorf("could not find literal %s<quote>%s<quote>%s in %s (tried backtick/double/single quotes)", prefix, value, suffix, reportName)
 }
 
 // replaceTextByText replaces occurrences of search_text in the input file with replace_content.
@@ -400,16 +472,14 @@ func replaceTextByText(inputFile, searchText, replaceContent string) error {
 	if err != nil {
 		return fmt.Errorf("could not create temp file: %v", err)
 	}
+	defer tempFile.Close()
 
 	reader := bufio.NewReader(file)
 	writer := bufio.NewWriter(tempFile)
 
 	for {
 		line, err := reader.ReadString('\n')
-		if err != nil {
-			if err == io.EOF {
-				break
-			}
+		if err != nil && err != io.EOF {
 			return fmt.Errorf("error reading file: %v", err)
 		}
 
@@ -420,6 +490,10 @@ func replaceTextByText(inputFile, searchText, replaceContent string) error {
 			_, _ = writer.WriteString(replacedLine)
 		} else {
 			_, _ = writer.WriteString(line)
+		}
+
+		if err == io.EOF {
+			break
 		}
 	}
 
@@ -481,9 +555,17 @@ func generateReportName(reportName string) string {
 		return reportName // File doesn't exist, return the original name
 	}
 
-	// Generate a new report name with a timestamp
+	// Generate a new report name with a timestamp, inserted before whatever
+	// extension (if any) reportName has. This used to hardcode ".html" via
+	// strings.Replace, which silently no-op'd -- returning the SAME name as
+	// a name that already exists -- for any --output that didn't literally
+	// contain the substring ".html", overwriting the prior report with no
+	// rename and no warning. filepath.Ext handles any extension (or none)
+	// and always produces a name that differs from the input.
 	timestamp := time.Now().Format("2006_01_02_15_04_05_06")
-	newReportName := strings.Replace(reportName, ".html", fmt.Sprintf("(%s).html", timestamp), 1)
+	ext := filepath.Ext(reportName)
+	base := strings.TrimSuffix(reportName, ext)
+	newReportName := fmt.Sprintf("%s(%s)%s", base, timestamp, ext)
 	logger.Logger.Infof("File %s already exists. Using %s instead.\n", reportName, newReportName)
 
 	return newReportName
@@ -511,6 +593,18 @@ func CombineReports(pluginFlags common.Flags) error {
 		content, err := os.ReadFile(file)
 		if err != nil {
 			return fmt.Errorf("failed to read file %s: %w", file, err)
+		}
+
+		// Invalid JSON here doesn't fail the CLI at all today -- it gets
+		// spliced straight into the report's inline <script> as a literal
+		// (not JSON.parse'd), so malformed content turns into a JS syntax
+		// error that breaks the ENTIRE bundle: a blank page with nothing in
+		// the UI explaining why, only visible in the browser console.
+		// Validating here turns that into an actionable CLI error instead.
+		// An empty file is treated as a deliberate "no data" placeholder,
+		// not malformed input.
+		if len(content) > 0 && !json.Valid(content) {
+			return fmt.Errorf("file %s does not contain valid JSON", file)
 		}
 
 		resultFileContents = append(resultFileContents, string(content))

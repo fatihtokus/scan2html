@@ -1,6 +1,8 @@
 /src/frontend-app/node_modules
 /src/frontend-app/.vite
 /src/frontend-app/dist
+/test/e2e/node_modules
+/test/e2e/artifacts
 /target/
 !.mvn/wrapper/maven-wrapper.jar
 
