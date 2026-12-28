@@ -46,6 +46,11 @@
   Fixed by treating `undefined`/`null` as `-Infinity` before comparing, so missing scores consistently sort to one end (last in descending order, matching the reported expectation) rather than comparing as equal to a defined value.
   Covered by `describe("numberCompare", ...)` in `src/frontend-app/src/utils/index.test.ts`, including a case that sorts an array of row objects (not raw numbers) both ascending and descending to match how `Vulnerabilities.tsx` actually uses it — `Array.prototype.sort` has a spec quirk where literal `undefined` *array elements* always move to the end automatically without the comparator being called, which would have made a naive test pass regardless of `numberCompare`'s own logic.
 
+- **`scan2html.exe` flagged/quarantined as malware by several EDR products on Windows** ([#195](https://github.com/fatihtokus/scan2html/issues/195)) (`internal/trivy/runner.go`, function `findTrivyInstallation`)
+  The reporter's behavior log showed the binary probing an unrelated `PATH` directory for `trivy.bat`, `.cmd`, `.com`, `.exe`, `.js`, `.jse`, `.msc`, `.vbe`, `.vbs`, `.wsf`. Looking up a bare `"trivy"` (no extension) makes Go's `os/exec` replicate Windows' own `PATHEXT`-based resolution: it sweeps every extension in `PATHEXT` across every `PATH` directory until one matches. That broad multi-extension, multi-directory probing is exactly the "search-order hijacking" pattern several EDR behavioral heuristics are tuned to flag (the VirusTotal verdicts cited in the issue — McAfee `Ti!...` and Skyhigh `BehavesLike.Win64.PromptLock.th` — are both generic/behavioral, not signature matches, consistent with this).
+  Fixed by resolving `trivy.exe` explicitly on Windows (via a new `trivyExecutableName` helper) instead of a bare `trivy`, collapsing the lookup to one unambiguous attempt. No change on other platforms.
+  Covered by `TestTrivyExecutableName` in `internal/trivy/runner_test.go` (windows/darwin/linux). Verified the fix cross-compiles for Windows (`GOOS=windows GOARCH=amd64 go build`); the actual EDR-detection outcome can't be verified without a Windows sandbox, so this should be confirmed by the original reporter once released.
+
 ## Open
 
 _None currently._
