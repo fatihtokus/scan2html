@@ -6,7 +6,7 @@ import type { FilterConfirmProps } from "antd/es/table/interface";
 import { useRef, useState } from "react";
 import { NormalizedResultForDataTable, DataIndexForNormalizedResultForDataTable } from "../../types";
 import Highlighter from "react-highlight-words";
-import { filterDropdown, localeCompare } from "../../utils";
+import { filterDropdown, getZebraRowClassName, localeCompare } from "../../utils";
 
 interface SupplyChainSBOMProps {
   result: NormalizedResultForDataTable[];
@@ -162,7 +162,8 @@ const SupplyChainSBOM: React.FC<SupplyChainSBOMProps> = ({ result }) => {
 
   return (
     <>
-      <Table columns={columns} dataSource={result} pagination={{ defaultPageSize: 20 }} size="small" bordered title={() => generateTableHeader(result)} sticky />
+      <Table columns={columns} dataSource={result} pagination={{ defaultPageSize: 20 }} size="small" bordered title={() => generateTableHeader(result)} sticky
+      rowClassName={(_, index) => getZebraRowClassName(index)} />
     </>
   );
 };

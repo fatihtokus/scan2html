@@ -5,7 +5,7 @@ import type { ColumnType, ColumnsType } from "antd/es/table";
 import type { FilterConfirmProps } from "antd/es/table/interface";
 import { useRef, useState, useEffect } from "react";
 import { NormalizedResultForDataTable, DataIndexForNormalizedResultForDataTable } from "../../types";
-import { filterResultByKeyword, filterDropdown, localeCompare, severityCompare, removeDuplicateResults } from "../../utils";
+import { filterResultByKeyword, filterDropdown, getZebraRowClassName, localeCompare, severityCompare, removeDuplicateResults } from "../../utils";
 import SeverityToolbar from '../shared/SeverityToolbar.tsx';
 import CodeDisplay from '../shared/CodeDisplay.tsx';
 
@@ -200,7 +200,8 @@ const Secrets: React.FC<SecretsProps> = ({ result }) => {
   return (
     <>
       <SeverityToolbar result={deduplicatedResults} onFilterClick={handleFilterClick} onDeduplicationClick={toggleDeduplication} deduplicationOn={deduplicationOn}/>
-      <Table columns={columns} dataSource={filteredData} pagination={{ defaultPageSize: 20 }} size="small" sticky 
+      <Table columns={columns} dataSource={filteredData} pagination={{ defaultPageSize: 20 }} size="small" sticky
+      rowClassName={(_, index) => getZebraRowClassName(index)}
       expandable={{
         expandedRowRender: (secret) => (
           <CodeDisplay lines={secret.Code?.Lines || []} />
