@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { filterDropdown, getVulnerabilities, numberCompare, removeDuplicateResults } from "./index";
+import { filterDropdown, getVulnerabilities, getZebraRowClassName, numberCompare, removeDuplicateResults } from "./index";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../../../");
@@ -359,6 +359,19 @@ describe("filterDropdown", () => {
   it("coerces a non-string row value (e.g. a number) before matching", () => {
     expect(filterDropdown(9.8, "9.8")).toBe(true);
     expect(filterDropdown(9.8, "7.1")).toBe(false);
+  });
+});
+
+describe("getZebraRowClassName", () => {
+  // Shared `rowClassName` logic for every antd Table in the report
+  // (Vulnerabilities, Misconfigurations, Licenses, Secrets,
+  // SupplyChainSBOM, MisconfigurationSummary, K8sClusterSummary) -- see
+  // App.css's `.zebra-row` rules for the actual striping (issue #118).
+  it("stripes odd row indices, leaves even ones unstriped", () => {
+    expect(getZebraRowClassName(0)).toBe("");
+    expect(getZebraRowClassName(1)).toBe("zebra-row");
+    expect(getZebraRowClassName(2)).toBe("");
+    expect(getZebraRowClassName(3)).toBe("zebra-row");
   });
 });
 
