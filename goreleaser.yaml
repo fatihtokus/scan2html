@@ -54,6 +54,20 @@ archives:
     format_overrides:
       - goos: windows
         format: zip
+changelog:
+  # Delegates to GitHub's own "Generate release notes" feature (issue
+  # #216: the default commit-log changelog surfaced noise like "wip",
+  # "wf fix", "aa" verbatim, with no way to tell what actually changed
+  # between versions). changelog.use: github (tried first) still lists
+  # every raw commit message rather than PR titles -- github-native is
+  # the mode that actually produces a PR-title-based "What's Changed"
+  # list, and since historical noise commits were pushed directly
+  # rather than through a PR, they're naturally excluded too. Trade-off:
+  # github-native ignores groups/filters config entirely (GitHub
+  # generates the whole body itself), so there's no custom
+  # categorization here.
+  use: github-native
+
 signs:
   - cmd: cosign
     env:
