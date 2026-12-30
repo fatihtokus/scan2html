@@ -133,7 +133,8 @@ const Secrets: React.FC<SecretsProps> = ({ result }) => {
       title: "Target",
       dataIndex: "Target",
       key: "Target",
-      width: "15%",
+      width: 200,
+      ellipsis: true,
       ...getColumnSearchProps("Target"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Target, b.Target),
       sortDirections: ["descend", "ascend"],
@@ -142,7 +143,8 @@ const Secrets: React.FC<SecretsProps> = ({ result }) => {
       title: "ID",
       dataIndex: "ID",
       key: "ID",
-      width: "15%",
+      width: 150,
+      ellipsis: true,
       ...getColumnSearchProps("ID"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.ID, b.ID),
       sortDirections: ["descend", "ascend"],
@@ -151,7 +153,8 @@ const Secrets: React.FC<SecretsProps> = ({ result }) => {
       title: "Category",
       dataIndex: "Category",
       key: "Category",
-      width: "15%",
+      width: 150,
+      ellipsis: true,
       ...getColumnSearchProps("Category"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Category, b.Category),
       sortDirections: ["descend", "ascend"],
@@ -160,7 +163,7 @@ const Secrets: React.FC<SecretsProps> = ({ result }) => {
       title: "Severity",
       dataIndex: "Severity",
       key: "Severity",
-      width: "10%",
+      width: 120,
       filters: severityFilters,
       onFilter: (value, record) => record.Severity === value,
       render: (_, { Severity }) => <SeverityTag severity={Severity ? Severity : ""} />,
@@ -172,7 +175,8 @@ const Secrets: React.FC<SecretsProps> = ({ result }) => {
       title: "Title",
       dataIndex: "Title",
       key: "Title",
-      width: "26%",
+      width: 320,
+      ellipsis: true,
       ...getColumnSearchProps("Title"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Title, b.Title),
       sortDirections: ["descend", "ascend"],
@@ -181,7 +185,7 @@ const Secrets: React.FC<SecretsProps> = ({ result }) => {
       title: "Start Line",
       dataIndex: "StartLine",
       key: "StartLine",
-      width: "10%",
+      width: 110,
       ...getColumnSearchProps("StartLine"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.StartLine, b.StartLine),
       sortDirections: ["descend", "ascend"],
@@ -190,7 +194,7 @@ const Secrets: React.FC<SecretsProps> = ({ result }) => {
       title: "End Line",
       dataIndex: "EndLine",
       key: "EndLine",
-      width: "10%",
+      width: 110,
       ...getColumnSearchProps("EndLine"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.EndLine, b.EndLine),
       sortDirections: ["descend", "ascend"],
@@ -201,6 +205,7 @@ const Secrets: React.FC<SecretsProps> = ({ result }) => {
     <>
       <SeverityToolbar result={deduplicatedResults} onFilterClick={handleFilterClick} onDeduplicationClick={toggleDeduplication} deduplicationOn={deduplicationOn}/>
       <Table columns={columns} dataSource={filteredData} pagination={{ defaultPageSize: 20 }} size="small" sticky
+      scroll={{ x: 'max-content' }}
       rowClassName={(_, index) => getZebraRowClassName(index)}
       expandable={{
         expandedRowRender: (secret) => (

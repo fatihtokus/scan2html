@@ -108,7 +108,8 @@ const SupplyChainSBOM: React.FC<SupplyChainSBOMProps> = ({ result }) => {
       title: "Package Name",
       dataIndex: "Name",
       key: "Name",
-      width: "7%",
+      width: 180,
+      ellipsis: true,
       ...getColumnSearchProps("Name"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Name, b.Name),
       sortDirections: ["descend", "ascend"],
@@ -117,7 +118,8 @@ const SupplyChainSBOM: React.FC<SupplyChainSBOMProps> = ({ result }) => {
       title: "SPDXID",
       dataIndex: "SPDXID",
       key: "SPDXID",
-      width: "13%",
+      width: 200,
+      ellipsis: true,
       ...getColumnSearchProps("SPDXID"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.SPDXID, b.SPDXID),
       sortDirections: ["descend", "ascend"],
@@ -126,7 +128,8 @@ const SupplyChainSBOM: React.FC<SupplyChainSBOMProps> = ({ result }) => {
       title: "Package Version",
       dataIndex: "VersionInfo",
       key: "VersionInfo",
-      width: "5%",
+      width: 150,
+      ellipsis: true,
       ...getColumnSearchProps("VersionInfo"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.VersionInfo, b.VersionInfo),
       sortDirections: ["descend", "ascend"],
@@ -135,7 +138,7 @@ const SupplyChainSBOM: React.FC<SupplyChainSBOMProps> = ({ result }) => {
       title: "Files Analyzed",
       dataIndex: "FilesAnalyzed",
       key: "FilesAnalyzed",
-      width: "4%",
+      width: 130,
       ...getColumnSearchProps("FilesAnalyzed"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.FilesAnalyzed, b.FilesAnalyzed),
       sortDirections: ["descend", "ascend"],
@@ -144,7 +147,8 @@ const SupplyChainSBOM: React.FC<SupplyChainSBOMProps> = ({ result }) => {
       title: "Package License Concluded",
       dataIndex: "LicenseConcluded",
       key: "LicenseConcluded",
-      width: "12%",
+      width: 220,
+      ellipsis: true,
       ...getColumnSearchProps("LicenseConcluded"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.LicenseConcluded, b.LicenseConcluded),
       sortDirections: ["descend", "ascend"],
@@ -153,7 +157,8 @@ const SupplyChainSBOM: React.FC<SupplyChainSBOMProps> = ({ result }) => {
       title: "Package License Declared",
       dataIndex: "LicenseDeclared",
       key: "LicenseDeclared",
-      width: "12%",
+      width: 220,
+      ellipsis: true,
       ...getColumnSearchProps("LicenseDeclared"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.LicenseDeclared, b.LicenseDeclared),
       sortDirections: ["descend", "ascend"],
@@ -163,6 +168,7 @@ const SupplyChainSBOM: React.FC<SupplyChainSBOMProps> = ({ result }) => {
   return (
     <>
       <Table columns={columns} dataSource={result} pagination={{ defaultPageSize: 20 }} size="small" bordered title={() => generateTableHeader(result)} sticky
+      scroll={{ x: 'max-content' }}
       rowClassName={(_, index) => getZebraRowClassName(index)} />
     </>
   );
