@@ -177,3 +177,49 @@ Examples:
 
 
 ```
+
+## Development
+
+### Prerequisites
+
+- Go 1.25 or newer
+- Node.js and npm
+- Trivy for live command testing
+- Playwright Chromium for end-to-end tests
+
+### Build the frontend and report template
+
+```sh
+make build-frontend
+```
+
+This installs frontend dependencies, builds the Vite application, and assembles `report_template.html` beside the repository scripts.
+
+### Run tests
+
+```sh
+# Go unit tests
+make test
+
+# Frontend unit tests
+make test-frontend
+
+# Critical browser smoke test
+make e2e-test
+```
+
+The end-to-end suite builds the frontend and Go binary, generates reports from fixtures, opens them in Chromium, verifies that report categories contain data, and writes screenshots to `test/e2e/artifacts/`.
+
+For local frontend development:
+
+```sh
+cd src/frontend-app
+npm ci
+npm run dev
+```
+
+## Documentation
+
+- [Usage guide](docs/usage.md) - installation, flags, scan examples, JSON input, EPSS, CISA KEV, and troubleshooting.
+- [Architecture](docs/architecture.md) - Go plugin flow, report assembly, frontend data model, and runtime data flow.
+- [Contributing](CONTRIBUTING.md) - contribution and pull request guidance.
