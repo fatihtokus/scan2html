@@ -193,7 +193,7 @@ Examples:
 make build-frontend
 ```
 
-This installs frontend dependencies, builds the Vite application, and assembles `report_template.html` beside the repository scripts.
+This installs frontend dependencies, builds the Vite application, and assembles `report_template.html` at the repository root.
 
 ### Run tests
 
