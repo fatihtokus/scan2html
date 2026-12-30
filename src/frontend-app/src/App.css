@@ -69,13 +69,24 @@ html[data-theme="dark"] .ant-table .ant-table-tbody > tr > td {
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
+/* Zebra striping for readability on wide/long tables -- kept subtler
+   than the hover background below so hovering a striped row still
+   reads as a highlight, not a dimming. */
+html[data-theme="light"] .ant-table .ant-table-tbody > tr.zebra-row > td {
+  background-color: rgba(0, 0, 0, 0.035);
+}
+
+html[data-theme="dark"] .ant-table .ant-table-tbody > tr.zebra-row > td {
+  background-color: rgba(255, 255, 255, 0.045);
+}
+
 /* Softer hover effects */
 html[data-theme] .ant-table .ant-table-tbody > tr:hover > td {
-  background-color: rgba(0, 0, 0, 0.02);
+  background-color: rgba(0, 0, 0, 0.055);
 }
 
 html[data-theme="dark"] .ant-table .ant-table-tbody > tr:hover > td {
-  background-color: rgba(255, 255, 255, 0.03);
+  background-color: rgba(255, 255, 255, 0.065);
 }
 
 /* Remove card shadows for seamless look */

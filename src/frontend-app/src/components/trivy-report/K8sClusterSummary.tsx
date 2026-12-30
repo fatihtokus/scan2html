@@ -1,7 +1,7 @@
 import { Table } from "antd";
 const { Column, ColumnGroup } = Table;
 import { NormalizedResultForDataTable } from "../../types";
-import { localeCompare } from "../../utils";
+import { getZebraRowClassName, localeCompare } from "../../utils";
 
 interface K8sClusterSummaryProps {
   k8sClusterSummaryInfraAssessment: NormalizedResultForDataTable[];
@@ -14,7 +14,7 @@ const K8sClusterSummary: React.FC<K8sClusterSummaryProps> = ({ k8sClusterSummary
 
   return (
     <>
-      <Table dataSource={k8sClusterSummaryInfraAssessment} size="small" bordered title={() => "Infra Assessment"} footer={() => "CRITICAL=C HIGH= H, MEDIUM=M LOW=L UNDEFINED=U"}>
+      <Table dataSource={k8sClusterSummaryInfraAssessment} size="small" bordered title={() => "Infra Assessment"} footer={() => "CRITICAL=C HIGH= H, MEDIUM=M LOW=L UNDEFINED=U"} rowClassName={(_, index) => getZebraRowClassName(index)}>
         <Column title="Namespace" dataIndex="Namespace" key="Namespace" sorter={(a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Namespace, b.Namespace)} />
         <Column
           title="Resource"
@@ -53,7 +53,7 @@ const K8sClusterSummary: React.FC<K8sClusterSummaryProps> = ({ k8sClusterSummary
         </ColumnGroup>
       </Table>
 
-      <Table dataSource={k8sClusterSummaryRBACAssessment} size="small" title={() => "RBAC Assessment"} bordered>
+      <Table dataSource={k8sClusterSummaryRBACAssessment} size="small" title={() => "RBAC Assessment"} bordered rowClassName={(_, index) => getZebraRowClassName(index)}>
         <Column title="Namespace" dataIndex="Namespace" key="Namespace" sorter={(a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Namespace, b.Namespace)} />
         <Column
           title="Resource"

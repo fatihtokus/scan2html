@@ -10,7 +10,7 @@ import SeverityTag from "../shared/SeverityTag";
 import { severityFilters } from "../../constants";
 import { NormalizedResultForDataTable, DataIndexForNormalizedResultForDataTable } from "../../types";
 import Highlighter from "react-highlight-words";
-import { filterResultByKeyword, filterDropdown, localeCompare, severityCompare, removeDuplicateResults } from "../../utils";
+import { filterResultByKeyword, filterDropdown, getZebraRowClassName, localeCompare, severityCompare, removeDuplicateResults } from "../../utils";
 import SeverityToolbar from '../shared/SeverityToolbar.tsx';
 import CodeDisplay from '../shared/CodeDisplay.tsx';
 
@@ -192,7 +192,8 @@ const Misconfigurations: React.FC<MisconfigurationsProps> = ({ result }) => {
   return (
     <>
     <SeverityToolbar result={deduplicatedResults} onFilterClick={handleFilterClick} onDeduplicationClick={toggleDeduplication} deduplicationOn={deduplicationOn}/>
-    <Table columns={columns} dataSource={filteredData} pagination={{ defaultPageSize: 20 }} size="small" sticky 
+    <Table columns={columns} dataSource={filteredData} pagination={{ defaultPageSize: 20 }} size="small" sticky
+      rowClassName={(_, index) => getZebraRowClassName(index)}
       expandable={{
         expandedRowRender: (misconfiguration) => (
           <div style={{ margin: 0 }}>

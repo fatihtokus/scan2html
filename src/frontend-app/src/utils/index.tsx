@@ -224,6 +224,12 @@ function getLicensesFromAReport(
   return [];
 }
 
+// Shared by every antd Table in the report so striping stays consistent
+// across tables -- see App.css's `.zebra-row` rules for the actual styling.
+export function getZebraRowClassName(index: number): string {
+  return index % 2 === 1 ? 'zebra-row' : '';
+}
+
 export function filterDropdown(rowValue: any, searchValue: any) {
   if (rowValue === undefined) {
     return false;

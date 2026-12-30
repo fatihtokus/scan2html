@@ -6,7 +6,7 @@ import type { FilterConfirmProps } from "antd/es/table/interface";
 import { useRef, useState } from "react";
 import { NormalizedResultForDataTable, DataIndexForNormalizedResultForDataTable } from "../../types";
 import Highlighter from "react-highlight-words";
-import { filterDropdown, localeCompare } from "../../utils";
+import { filterDropdown, getZebraRowClassName, localeCompare } from "../../utils";
 
 interface MisconfigurationSummaryProps {
   result: NormalizedResultForDataTable[];
@@ -146,7 +146,8 @@ const MisconfigurationSummary: React.FC<MisconfigurationSummaryProps> = ({ resul
 
   return (
     <>
-      <Table columns={columns} dataSource={result} pagination={{ defaultPageSize: 20 }} size="small" sticky />
+      <Table columns={columns} dataSource={result} pagination={{ defaultPageSize: 20 }} size="small" sticky
+      rowClassName={(_, index) => getZebraRowClassName(index)} />
     </>
   );
 };

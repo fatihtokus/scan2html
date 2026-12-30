@@ -8,7 +8,7 @@ import type { InputRef } from 'antd';
 import type { ColumnType, ColumnsType } from 'antd/es/table';
 import type { FilterConfirmProps } from 'antd/es/table/interface';
 import { NormalizedResultForDataTable, DataIndexForNormalizedResultForDataTable } from '../../types';
-import { filterResultByKeyword, filterDropdown, localeCompare, severityCompare, numberCompare, removeDuplicateResults } from '../../utils';
+import { filterResultByKeyword, filterDropdown, getZebraRowClassName, localeCompare, severityCompare, numberCompare, removeDuplicateResults } from '../../utils';
 import SeverityTag from '../shared/SeverityTag';
 import { severityFilters } from '../../constants';
 import SeverityToolbar from '../shared/SeverityToolbar';
@@ -325,6 +325,7 @@ const Vulnerabilities: React.FC<VulnerabilitiesProps> = ({ result }) => {
         pagination={{ defaultPageSize: 20 }}
         size="small"
         sticky
+        rowClassName={(_, index) => getZebraRowClassName(index)}
         expandable={{
           expandedRowRender: (vulnerability) => (
             <div style={{ margin: 0 }}>
