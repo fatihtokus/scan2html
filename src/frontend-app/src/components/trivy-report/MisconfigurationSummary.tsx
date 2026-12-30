@@ -90,7 +90,8 @@ const MisconfigurationSummary: React.FC<MisconfigurationSummaryProps> = ({ resul
       title: "Target",
       dataIndex: "Target",
       key: "Target",
-      width: "50%",
+      width: 320,
+      ellipsis: true,
       ...getColumnSearchProps("Target"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Target, b.Target),
       sortDirections: ["descend", "ascend"],
@@ -99,7 +100,8 @@ const MisconfigurationSummary: React.FC<MisconfigurationSummaryProps> = ({ resul
       title: "Type",
       dataIndex: "Type",
       key: "Type",
-      width: "13%",
+      width: 140,
+      ellipsis: true,
       ...getColumnSearchProps("Type"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Type, b.Type),
       sortDirections: ["descend", "ascend"],
@@ -108,7 +110,8 @@ const MisconfigurationSummary: React.FC<MisconfigurationSummaryProps> = ({ resul
       title: "Class",
       dataIndex: "Class",
       key: "Class",
-      width: "13%",
+      width: 140,
+      ellipsis: true,
       ...getColumnSearchProps("Class"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Class, b.Class),
       sortDirections: ["descend", "ascend"],
@@ -117,7 +120,7 @@ const MisconfigurationSummary: React.FC<MisconfigurationSummaryProps> = ({ resul
       title: "Successes",
       dataIndex: "Successes",
       key: "Successes",
-      width: "8%",
+      width: 120,
       ...getColumnSearchProps("Successes"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => (a.Successes && b.Successes ? a.Successes - b.Successes : 0),
       sortDirections: ["descend", "ascend"],
@@ -126,7 +129,7 @@ const MisconfigurationSummary: React.FC<MisconfigurationSummaryProps> = ({ resul
       title: "Failures",
       dataIndex: "Failures",
       key: "Failures",
-      width: "8%",
+      width: 110,
       ...getColumnSearchProps("Failures"),
       defaultSortOrder: "descend",
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => (a.Failures && b.Failures ? a.Failures - b.Failures : 0),
@@ -136,7 +139,7 @@ const MisconfigurationSummary: React.FC<MisconfigurationSummaryProps> = ({ resul
       title: "Exceptions",
       dataIndex: "Exceptions",
       key: "Exceptions",
-      width: "8%",
+      width: 120,
       ...getColumnSearchProps("Exceptions"),
       defaultSortOrder: "descend",
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => (a.Exceptions && b.Exceptions ? a.Exceptions - b.Exceptions : 0),
@@ -147,6 +150,7 @@ const MisconfigurationSummary: React.FC<MisconfigurationSummaryProps> = ({ resul
   return (
     <>
       <Table columns={columns} dataSource={result} pagination={{ defaultPageSize: 20 }} size="small" sticky
+      scroll={{ x: 'max-content' }}
       rowClassName={(_, index) => getZebraRowClassName(index)} />
     </>
   );

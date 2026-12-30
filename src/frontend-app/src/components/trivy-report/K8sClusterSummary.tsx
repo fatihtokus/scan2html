@@ -14,12 +14,14 @@ const K8sClusterSummary: React.FC<K8sClusterSummaryProps> = ({ k8sClusterSummary
 
   return (
     <>
-      <Table dataSource={k8sClusterSummaryInfraAssessment} size="small" bordered title={() => "Infra Assessment"} footer={() => "CRITICAL=C HIGH= H, MEDIUM=M LOW=L UNDEFINED=U"} rowClassName={(_, index) => getZebraRowClassName(index)}>
-        <Column title="Namespace" dataIndex="Namespace" key="Namespace" sorter={(a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Namespace, b.Namespace)} />
+      <Table dataSource={k8sClusterSummaryInfraAssessment} size="small" bordered title={() => "Infra Assessment"} footer={() => "CRITICAL=C HIGH= H, MEDIUM=M LOW=L UNDEFINED=U"} scroll={{ x: 'max-content' }} rowClassName={(_, index) => getZebraRowClassName(index)}>
+        <Column title="Namespace" dataIndex="Namespace" key="Namespace" width={160} ellipsis sorter={(a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Namespace, b.Namespace)} />
         <Column
           title="Resource"
           dataIndex="Target"
           key="Resource"
+          width={240}
+          ellipsis
           defaultSortOrder="descend"
           sorter={(a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Target, b.Target)}
         />
@@ -53,12 +55,14 @@ const K8sClusterSummary: React.FC<K8sClusterSummaryProps> = ({ k8sClusterSummary
         </ColumnGroup>
       </Table>
 
-      <Table dataSource={k8sClusterSummaryRBACAssessment} size="small" title={() => "RBAC Assessment"} bordered rowClassName={(_, index) => getZebraRowClassName(index)}>
-        <Column title="Namespace" dataIndex="Namespace" key="Namespace" sorter={(a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Namespace, b.Namespace)} />
+      <Table dataSource={k8sClusterSummaryRBACAssessment} size="small" title={() => "RBAC Assessment"} bordered scroll={{ x: 'max-content' }} rowClassName={(_, index) => getZebraRowClassName(index)}>
+        <Column title="Namespace" dataIndex="Namespace" key="Namespace" width={160} ellipsis sorter={(a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Namespace, b.Namespace)} />
         <Column
           title="Resource"
           dataIndex="Target"
           key="Resource"
+          width={240}
+          ellipsis
           defaultSortOrder="descend"
           sorter={(a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Target, b.Target)}
         />

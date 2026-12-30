@@ -134,7 +134,8 @@ const Misconfigurations: React.FC<MisconfigurationsProps> = ({ result }) => {
       title: "Target",
       dataIndex: "Target",
       key: "Target",
-      width: "8%",
+      width: 180,
+      ellipsis: true,
       ...getColumnSearchProps("Target"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Target, b.Target),
       sortDirections: ["descend", "ascend"],
@@ -143,7 +144,7 @@ const Misconfigurations: React.FC<MisconfigurationsProps> = ({ result }) => {
       title: "ID",
       dataIndex: "ID",
       key: "ID",
-      width: "7%",
+      width: 110,
       ...getColumnSearchProps("ID"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.ID, b.ID),
       sortDirections: ["descend", "ascend"],
@@ -152,7 +153,8 @@ const Misconfigurations: React.FC<MisconfigurationsProps> = ({ result }) => {
       title: "Title",
       dataIndex: "Title",
       key: "Title",
-      width: "15%",
+      width: 240,
+      ellipsis: true,
       ...getColumnSearchProps("Title"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Title, b.Title),
       sortDirections: ["descend", "ascend"],
@@ -161,7 +163,7 @@ const Misconfigurations: React.FC<MisconfigurationsProps> = ({ result }) => {
       title: "Severity",
       dataIndex: "Severity",
       key: "Severity",
-      width: "5%",
+      width: 120,
       filters: severityFilters,
       onFilter: (value, record) => record.Severity === value,
       render: (_, { Severity }) => <SeverityTag severity={Severity ? Severity : ""} />,
@@ -173,7 +175,8 @@ const Misconfigurations: React.FC<MisconfigurationsProps> = ({ result }) => {
       title: "Type",
       dataIndex: "Type",
       key: "Type",
-      width: "10%",
+      width: 140,
+      ellipsis: true,
       ...getColumnSearchProps("Type"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Type, b.Type),
       sortDirections: ["descend", "ascend"],
@@ -182,7 +185,8 @@ const Misconfigurations: React.FC<MisconfigurationsProps> = ({ result }) => {
       title: "Message",
       dataIndex: "Message",
       key: "Message",
-      width: "15%",
+      width: 300,
+      ellipsis: true,
       ...getColumnSearchProps("Message"),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.Message, b.Message),
       sortDirections: ["descend", "ascend"],
@@ -193,6 +197,7 @@ const Misconfigurations: React.FC<MisconfigurationsProps> = ({ result }) => {
     <>
     <SeverityToolbar result={deduplicatedResults} onFilterClick={handleFilterClick} onDeduplicationClick={toggleDeduplication} deduplicationOn={deduplicationOn}/>
     <Table columns={columns} dataSource={filteredData} pagination={{ defaultPageSize: 20 }} size="small" sticky
+      scroll={{ x: 'max-content' }}
       rowClassName={(_, index) => getZebraRowClassName(index)}
       expandable={{
         expandedRowRender: (misconfiguration) => (
