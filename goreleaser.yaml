@@ -54,6 +54,36 @@ archives:
     format_overrides:
       - goos: windows
         format: zip
+changelog:
+  # Source entries from merged PR titles instead of raw git commit subjects
+  # (issue #216: the default commit-log changelog surfaced noise like "wip",
+  # "wf fix", "aa" verbatim, with no way to tell what actually changed
+  # between versions). PR titles in this repo are already descriptive
+  # (e.g. "Fix #220: suffix shared temp file paths...").
+  use: github
+  sort: asc
+  filters:
+    # Housekeeping PRs (version bumps, RC cuts, release-candidate->main
+    # syncs) aren't user-facing changes -- they'd otherwise show up as
+    # noise entries themselves.
+    exclude:
+      - '(?i)^merge release-candidate into main'
+      - '(?i)^new version'
+      - '(?i)^release candidate$'
+      - '(?i)^cut v'
+  groups:
+    - title: Bug Fixes
+      regexp: '(?i)^fix'
+      order: 0
+    - title: Features
+      regexp: '(?i)^(add|feat)'
+      order: 1
+    - title: Documentation
+      regexp: '(?i)^docs'
+      order: 2
+    - title: Other Changes
+      order: 999
+
 signs:
   - cmd: cosign
     env:
