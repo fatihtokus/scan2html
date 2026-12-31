@@ -250,9 +250,23 @@ const Vulnerabilities: React.FC<VulnerabilitiesProps> = ({ result }) => {
       ...getColumnSearchProps('InstalledVersion'),
       sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.InstalledVersion, b.InstalledVersion),
       sortDirections: ['descend', 'ascend'],
-      render:(InstalledVersion, record)=> (
-          <span title={record.PkgPath ? 'Path: ' + record.PkgPath : ''}>{InstalledVersion} </span>
-      ),
+    },
+    {
+      // Hidden by default (see visibleColumns' initial state) -- Trivy
+      // doesn't always populate this, and when it does it's often a long
+      // absolute path, so it'd add width to every report for a field most
+      // scans don't have. Promoted from a hover-only tooltip to a real
+      // column per issue #252: the same package/version can appear
+      // identically across multiple unrelated installs (e.g. two
+      // virtualenvs) with nothing but this field to tell them apart.
+      title: 'Package Path',
+      dataIndex: 'PkgPath',
+      key: 'PkgPath',
+      width: 260,
+      ellipsis: true,
+      ...getColumnSearchProps('PkgPath'),
+      sorter: (a: NormalizedResultForDataTable, b: NormalizedResultForDataTable) => localeCompare(a.PkgPath, b.PkgPath),
+      sortDirections: ['descend', 'ascend'],
     },
     {
       title: 'Fixed Version',
@@ -284,7 +298,9 @@ const Vulnerabilities: React.FC<VulnerabilitiesProps> = ({ result }) => {
     }
   };
 
-  const [visibleColumns, setVisibleColumns] = useState<string[]>(columns.map(col => col.key as string));
+  const [visibleColumns, setVisibleColumns] = useState<string[]>(
+    columns.map(col => col.key as string).filter(key => key !== 'PkgPath')
+  );
 
   // Set default visible columns, with 'ArtifactName' excluded
   useEffect(() => {
